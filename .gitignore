@@ -1,0 +1,27 @@
+# Gradle & Kotlin build artifacts
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS / IDE / Secrets
+.DS_Store
+*.iml
+.idea/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env
+.env.*
+keystore.properties
+astryx_launcher_backup.json

@@ -1,0 +1,7 @@
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
+-keepclassmembers class kotlinx.serialization.** { *; }
+-keep class com.astryxtv.composelauncher.model.** { *; }
+-keepclassmembers class com.astryxtv.composelauncher.model.** { *; }
+-keep class com.astryxtv.composelauncher.data.** { *; }
+-dontwarn kotlinx.serialization.**
+-dontwarn java.lang.invoke.**
