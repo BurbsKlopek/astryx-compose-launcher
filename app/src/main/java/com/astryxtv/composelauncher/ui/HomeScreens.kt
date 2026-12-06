@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,14 +91,12 @@ private fun ClassicHomeScreen(
 
         val favRows = remember(favs, cols) { favs.chunked(cols) }
         val appRows = remember(visible, cols) { visible.chunked(cols) }
-        val hasA2ui = remember(vm.a2uiRevision) { vm.a2ui.surfaces.isNotEmpty() }
-        val a2uiOffset = if (hasA2ui) 1 else 0
         val listState = rememberLazyListState()
 
         val focusedRowIndex = when (val f = vm.focus) {
-            is FocusTarget.Fav -> if (favRows.isNotEmpty()) a2uiOffset + 1 + (f.index / cols).coerceIn(0, favRows.lastIndex) else null
+            is FocusTarget.Fav -> if (favRows.isNotEmpty()) 1 + (f.index / cols).coerceIn(0, favRows.lastIndex) else null
             is FocusTarget.App -> {
-                val offset = a2uiOffset + if (favRows.isNotEmpty()) 1 + favRows.size else 0
+                val offset = if (favRows.isNotEmpty()) 1 + favRows.size else 0
                 if (appRows.isNotEmpty()) offset + (f.index / cols).coerceIn(0, appRows.lastIndex) else null
             }
             else -> null
@@ -133,11 +129,6 @@ private fun ClassicHomeScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (hasA2ui) {
-                        item(key = "a2ui") {
-                            A2uiSurfacesSection(vm)
-                        }
-                    }
                     if (favRows.isNotEmpty()) {
                         item(key = "fav_hdr") {
                             Text(
@@ -196,7 +187,6 @@ private fun ZenithHomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val visible = vm.visibleApps
-    val hasA2ui = remember(vm.a2uiRevision) { vm.a2ui.surfaces.isNotEmpty() }
     val iconD = (vm.config.iconSize.px * 0.94f).coerceIn(60f, 82f)
     val slotW = iconD + 30f
     val slotH = if (vm.config.showLabels) iconD + 44f else iconD + 24f
@@ -226,19 +216,6 @@ private fun ZenithHomeScreen(
                 expandedPadY = 8f,
                 modifier = Modifier.align(Alignment.TopEnd),
             )
-        }
-
-        // Optional A2UI Surfaces in center-top horizon
-        if (hasA2ui) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 74.dp)
-                    .heightIn(max = 180.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                A2uiSurfacesSection(vm)
-            }
         }
 
         // 2. Vertically Centered Floating App Icons (no spotlight title & no outer pill box)

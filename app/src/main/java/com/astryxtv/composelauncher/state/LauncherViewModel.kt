@@ -13,11 +13,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import com.astryxtv.composelauncher.data.A2uiEngine
 import com.astryxtv.composelauncher.data.AirPlayReceiver
 import com.astryxtv.composelauncher.data.AirPlayStatus
-import com.astryxtv.composelauncher.model.GEMINI_MODELS
-import com.astryxtv.composelauncher.data.GeminiClient
 import com.astryxtv.composelauncher.data.OtaUpdater
 import com.astryxtv.composelauncher.data.UpdateCheckOutcome
 import com.astryxtv.composelauncher.data.WEB_COMPANION_PORT
@@ -74,7 +71,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         prettyPrint = true
     }
 
-    val a2ui = A2uiEngine()
     val webCompanion = WebCompanionServer(bridge)
     val airPlay = AirPlayReceiver(bridge)
 
@@ -136,21 +132,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
     private var wallpaperGen = 1L
     private var pendingWallpaperReload = false
     private var pendingCustomWallpaper: String? = null
-
-    // Gemini AI & A2UI UI State
-    var a2uiInput by mutableStateOf(A2uiEngine.SAMPLE_A2UI_PAYLOAD)
-    var a2uiFeedback by mutableStateOf("")
-    var a2uiRevision by mutableIntStateOf(0)
-        private set
-    var geminiPrompt by mutableStateOf("Suggest 3 great shows or movies to watch tonight")
-    var geminiReply by mutableStateOf("")
-    var geminiBusy by mutableStateOf(false)
-    var geminiTextMode by mutableStateOf(false)
-    var geminiListening by mutableStateOf(false)
-    var geminiSpeaking by mutableStateOf(false)
-    var geminiAudioLevel by mutableFloatStateOf(0f)
-    private var geminiLastId: String? = null
-    private var geminiWebLastId: String? = null
 
     // AirPlay / Cast / Updater
     var airPlayStatus by mutableStateOf(AirPlayStatus())
@@ -230,7 +211,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
     var companionRunning by mutableStateOf(false)
         private set
     var textFieldFocused by mutableStateOf(false)
-    private var geminiRequestGen = 0L
     private var lastAirPlaySpec: String? = null
     private var lastWebSpec: String? = null
     private val loadingApps = AtomicBoolean(false)
@@ -260,29 +240,15 @@ class LauncherViewModel(val bridge: PlatformBridge) {
     init {
         val cacheDir = bridge.getCacheDirPath()
         val saved = bridge.getPref(PREF_CONFIG_KEY)
-        var initialCfg = if (saved.isNotEmpty()) {
-            runCatching { jsonCodec.decodeFromString<LauncherConfig>(saved) }.getOrElse { LauncherConfig() }
-        } else {
-            LauncherConfig()
-        }
-        // Migrate legacy plaintext Gemini key from JSON prefs into Android Keystore AES-256-GCM
-        val encKey = bridge.getEncryptedSecret("gemini_api_key")
-        val legacyKey = initialCfg.geminiApiKey.trim()
-        val resolvedKey = when {
-            encKey.isNotEmpty() -> encKey
-            legacyKey.isNotEmpty() -> {
-                bridge.setEncryptedSecret("gemini_api_key", legacyKey)
-                legacyKey
+        val initialCfg = (
+            if (saved.isNotEmpty()) {
+                runCatching { jsonCodec.decodeFromString<LauncherConfig>(saved) }.getOrElse { LauncherConfig() }
+            } else {
+                LauncherConfig()
             }
-            else -> ""
-        }
-        initialCfg = initialCfg.copy(geminiApiKey = resolvedKey)
-            .sanitize(cacheDir, emptyList(), WeatherRepository::isConfinedRegularFile)
+            ).sanitize(cacheDir, emptyList(), WeatherRepository::isConfinedRegularFile)
         config = initialCfg
         configMirror.set(initialCfg)
-        if (legacyKey.isNotEmpty()) {
-            persistConfig()
-        }
         appVersion = bridge.getAppVersion()
         localIp = bridge.getLocalIp()
 
@@ -360,7 +326,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         val now = SystemClock.elapsedRealtime()
         if (now - focusChangedAtMs < 650L || now - modalOpenedAtMs < 450L) return true
         return when (modal) {
-            ActiveModal.Gemini -> true
             ActiveModal.Welcome -> !config.lightweightMode
             ActiveModal.Weather -> !config.lightweightMode && config.liveSkyMotion
             ActiveModal.None, ActiveModal.Theme -> {
@@ -382,18 +347,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
             lastAmbientFxTickMs = now
             ambientFxTimeSec = sec
         }
-        if (geminiListening) {
-            geminiAudioLevel = bridge.voiceLevel
-            if (bridge.voiceAutoStopped) {
-                finishGeminiVoiceListen()
-            }
-        } else if (bridge.isPlayingSpeech) {
-            geminiSpeaking = true
-            geminiAudioLevel = bridge.getSpeakLevel()
-        } else if (geminiSpeaking) {
-            geminiSpeaking = false
-            geminiAudioLevel = 0f
-        }
     }
 
     fun tickHousekeeping() {
@@ -403,19 +356,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
 
         if (toastMessage != null && now - toastAtMs > 3200L) {
             toastMessage = null
-        }
-
-        if (geminiListening) {
-            geminiAudioLevel = bridge.voiceLevel
-            if (bridge.voiceAutoStopped) {
-                finishGeminiVoiceListen()
-            }
-        } else if (bridge.isPlayingSpeech) {
-            geminiSpeaking = true
-            geminiAudioLevel = bridge.getSpeakLevel()
-        } else if (geminiSpeaking) {
-            geminiSpeaking = false
-            geminiAudioLevel = 0f
         }
 
         // Startup option delayed auto-launch
@@ -471,7 +411,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         if (!config.allowVrr) return
         val animActive = (nowMs - focusChangedAtMs < 600L) ||
             (nowMs - modalOpenedAtMs < 380L) ||
-            (modal == ActiveModal.Gemini) ||
             (!config.lightweightMode && config.liveSkyMotion && activeScene().let {
                 it.isProceduralShader() || it == WeatherScene.Rain || it == WeatherScene.Storm || it == WeatherScene.Snow
             })
@@ -525,14 +464,12 @@ class LauncherViewModel(val bridge: PlatformBridge) {
     }
 
     fun dockItems(): List<Pair<Int, String>> {
-        val items = ArrayList<Pair<Int, String>>(9)
+        val items = ArrayList<Pair<Int, String>>(7)
         items.add(0 to "Wi-Fi")
         items.add(1 to "VPN")
         items.add(2 to "Search")
-        if (config.geminiEnabled) items.add(7 to "Gemini AI")
         if (config.castEnabled) items.add(8 to "AirPlay & Cast")
         items.add(3 to "Theme")
-        items.add(4 to "A2UI")
         items.add(5 to "Refresh")
         items.add(6 to "Settings")
         return items
@@ -582,9 +519,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
 
     private fun persistConfig() {
         runCatching {
-            val cur = configMirror.get()
-            bridge.setEncryptedSecret("gemini_api_key", cur.geminiApiKey)
-            val encoded = jsonCodec.encodeToString(LauncherConfig.serializer(), cur.copy(geminiApiKey = ""))
+            val encoded = jsonCodec.encodeToString(LauncherConfig.serializer(), configMirror.get())
             bridge.setPref(PREF_CONFIG_KEY, encoded)
         }
     }
@@ -605,30 +540,21 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         runIo {
             val raw = bridge.importBackup()
             mainHandler.post {
-                val ok = raw.isNotBlank() && applyRestoredConfig(raw, allowKeyOverwrite = false)
+                val ok = raw.isNotBlank() && applyRestoredConfig(raw)
                 onDone(ok)
             }
         }
     }
 
-    fun applyRestoredConfig(rawJson: String, allowKeyOverwrite: Boolean): Boolean {
+    fun applyRestoredConfig(rawJson: String): Boolean {
         val parsed = runCatching {
             jsonCodec.decodeFromString(LauncherConfig.serializer(), rawJson)
         }.getOrNull() ?: return false
-        val merged = if (!allowKeyOverwrite || parsed.geminiApiKey.isBlank()) {
-            parsed.copy(
-                geminiApiKey = config.geminiApiKey,
-                airplayVideoEnabled = config.airplayVideoEnabled,
-            )
-        } else {
-            parsed.copy(airplayVideoEnabled = config.airplayVideoEnabled)
-        }
+        val merged = parsed.copy(airplayVideoEnabled = config.airplayVideoEnabled)
         val cacheDir = bridge.getCacheDirPath()
         val sanitized = merged.sanitize(cacheDir, allApps, WeatherRepository::isConfinedRegularFile)
         config = sanitized
         configMirror.set(sanitized)
-        geminiLastId = null
-        geminiWebLastId = null
         pendingCustomWallpaper = null
         rebuildAppLists()
         persistConfig()
@@ -1117,11 +1043,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
 
     // Modal navigation
     fun openModal(newModal: ActiveModal) {
-        if (newModal == ActiveModal.PhoneCompanion ||
-            newModal == ActiveModal.CastHub ||
-            newModal == ActiveModal.GeminiSettings ||
-            newModal == ActiveModal.A2ui
-        ) {
+        if (newModal == ActiveModal.PhoneCompanion || newModal == ActiveModal.CastHub) {
             localIp = bridge.getLocalIp()
             webCompanion.setLocalIp(localIp)
         }
@@ -1153,16 +1075,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
     fun closeModalStep() {
         if (modal == ActiveModal.Welcome && !config.onboardingDone) {
             updateConfig { it.copy(onboardingDone = true) }
-        }
-        if (modal == ActiveModal.Gemini) {
-            geminiRequestGen++
-            geminiBusy = false
-            if (geminiListening) {
-                bridge.stopVoiceRecording()
-                geminiListening = false
-            }
-            bridge.stopSpeaking()
-            geminiSpeaking = false
         }
         if (modal == ActiveModal.Folders) {
             activeFolderIdx = null
@@ -1317,16 +1229,8 @@ class LauncherViewModel(val bridge: PlatformBridge) {
                 openModal(ActiveModal.Search)
             }
             3 -> openModal(ActiveModal.Theme)
-            4 -> openModal(ActiveModal.A2ui)
             5 -> forceRefreshAll()
             6 -> openModal(ActiveModal.Settings)
-            7 -> {
-                geminiTextMode = false
-                openModal(ActiveModal.Gemini)
-                if (config.geminiApiKey.trim().isNotEmpty() && !geminiBusy) {
-                    startGeminiVoiceListen()
-                }
-            }
             8 -> {
                 localIp = bridge.getLocalIp()
                 bridge.refreshGoogleCastDiscovery()
@@ -1334,204 +1238,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
                 openModal(ActiveModal.CastHub)
             }
         }
-    }
-
-    // Gemini AI helpers
-    private fun tvContextSummary(): String {
-        val wStr = weather?.let { "${config.weatherCity}, ${it.condition} (${it.tempC}°C)" } ?: config.weatherCity
-        val favNames = favoriteApps.take(6).map { displayLabel(it) }.filter { it.isNotEmpty() }
-        return "Time: $cachedTimeStr $cachedDateStr; Weather: $wStr; Installed apps: ${allApps.size}; Pinned apps: [${favNames.joinToString(", ")}]"
-    }
-
-    fun startGeminiVoiceListen() {
-        if (!config.geminiEnabled) {
-            a2uiFeedback = "Gemini AI is disabled in Settings"
-            return
-        }
-        if (config.geminiApiKey.trim().isEmpty()) {
-            a2uiFeedback = "Add your Gemini API key via Phone Companion first"
-            return
-        }
-        bridge.stopSpeaking()
-        geminiSpeaking = false
-        val st = bridge.startVoiceRecording()
-        when {
-            st == "OK" -> {
-                geminiListening = true
-                a2uiFeedback = "🎤 Listening — speak now (auto-sends on pause, or press OK)"
-            }
-            st == "NEED_MIC_PERMISSION" -> {
-                geminiListening = false
-                a2uiFeedback = "Allow microphone access on TV, then press Speak again"
-            }
-            else -> {
-                geminiListening = false
-                a2uiFeedback = st.removePrefix("ERR:")
-            }
-        }
-    }
-
-    fun finishGeminiVoiceListen() {
-        geminiListening = false
-        val wav = bridge.stopVoiceRecording()
-        if (wav.size < 800) {
-            a2uiFeedback = "Didn't catch that — press Speak and talk closer to the mic"
-            return
-        }
-        askGeminiVoice(wav, "audio/wav", isWeb = false)
-    }
-
-    fun askGeminiVoice(audio: ByteArray, mime: String, isWeb: Boolean) {
-        if (!config.geminiEnabled) {
-            a2uiFeedback = "Gemini AI is disabled in Settings"
-            showToast("Gemini AI is disabled in Settings")
-            return
-        }
-        if (geminiBusy) return
-        val apiKey = config.geminiApiKey
-        val model = config.geminiModel
-        val prevId = if (isWeb) geminiWebLastId else geminiLastId
-        val tvCtx = tvContextSummary()
-        val reqGen = ++geminiRequestGen
-        geminiBusy = true
-        a2uiFeedback = "✦ Gemini ($model) processing voice..."
-        runIo {
-            var res: Result<com.astryxtv.composelauncher.data.GeminiReply>? = null
-            try {
-                res = GeminiClient.askTvVoiceAssistant(apiKey, model, audio, mime, prevId, tvCtx)
-            } finally {
-                val finalRes = res ?: Result.failure(IllegalStateException("Gemini voice request aborted"))
-                mainHandler.post {
-                    if (reqGen != geminiRequestGen) return@post
-                    geminiBusy = false
-                    finalRes.onSuccess { reply ->
-                        if (reply.interactionId.isNotEmpty()) {
-                            if (isWeb) geminiWebLastId = reply.interactionId else geminiLastId = reply.interactionId
-                        }
-                        geminiReply = reply.text
-                        val canSpeak = !isPaused && !geminiTextMode && (isWeb || modal == ActiveModal.Gemini)
-                        if (canSpeak) {
-                            val played = reply.ttsWav?.let { bridge.playWavBytes(it) } ?: false
-                            if (!played) bridge.speakFallbackTts(reply.text)
-                            a2uiFeedback = "🔊 Speaking (${config.geminiModel})"
-                        } else {
-                            a2uiFeedback = "✓ Gemini (${config.geminiModel}) replied"
-                        }
-                    }.onFailure { err ->
-                        val msg = err.message ?: "Error"
-                        a2uiFeedback = "Gemini error: $msg"
-                        showToast("Gemini error: $msg")
-                    }
-                }
-            }
-        }
-    }
-
-    fun askGeminiText(prompt: String, isWeb: Boolean = false) {
-        if (!config.geminiEnabled) {
-            a2uiFeedback = "Gemini AI is disabled in Settings"
-            showToast("Gemini AI is disabled in Settings")
-            return
-        }
-        if (geminiBusy) return
-        bridge.stopSpeaking()
-        geminiSpeaking = false
-        val apiKey = config.geminiApiKey
-        val model = config.geminiModel
-        val prevId = if (isWeb) geminiWebLastId else geminiLastId
-        val tvCtx = tvContextSummary()
-        val withTts = !geminiTextMode
-        val reqGen = ++geminiRequestGen
-        geminiBusy = true
-        a2uiFeedback = "✦ Gemini ($model) thinking..."
-        runIo {
-            var res: Result<com.astryxtv.composelauncher.data.GeminiReply>? = null
-            try {
-                res = GeminiClient.askTvAssistant(apiKey, model, prompt, prevId, tvCtx, withTts)
-            } finally {
-                val finalRes = res ?: Result.failure(IllegalStateException("Gemini request aborted"))
-                mainHandler.post {
-                    if (reqGen != geminiRequestGen) return@post
-                    geminiBusy = false
-                    finalRes.onSuccess { reply ->
-                        if (reply.interactionId.isNotEmpty()) {
-                            if (isWeb) geminiWebLastId = reply.interactionId else geminiLastId = reply.interactionId
-                        }
-                        geminiReply = reply.text
-                        val canSpeak = !isPaused && !geminiTextMode && (isWeb || modal == ActiveModal.Gemini)
-                        if (canSpeak) {
-                            val played = reply.ttsWav?.let { bridge.playWavBytes(it) } ?: false
-                            if (!played) bridge.speakFallbackTts(reply.text)
-                            a2uiFeedback = "🔊 Speaking (${config.geminiModel})"
-                        } else {
-                            a2uiFeedback = "✓ Gemini (${config.geminiModel}) replied"
-                        }
-                    }.onFailure { err ->
-                        val msg = err.message ?: "Error"
-                        a2uiFeedback = "Gemini error: $msg"
-                        showToast("Gemini error: $msg")
-                    }
-                }
-            }
-        }
-    }
-
-    fun askGeminiA2ui(prompt: String) {
-        if (!config.geminiEnabled) {
-            a2uiFeedback = "Gemini AI is disabled in Settings"
-            showToast("Gemini AI is disabled in Settings")
-            return
-        }
-        if (geminiBusy) return
-        val apiKey = config.geminiApiKey
-        val model = config.geminiModel
-        val tvCtx = tvContextSummary()
-        val reqGen = ++geminiRequestGen
-        geminiBusy = true
-        a2uiFeedback = "🧩 Gemini ($model) building A2UI surface..."
-        runIo {
-            var res: Result<String>? = null
-            try {
-                res = GeminiClient.generateA2uiSurface(apiKey, model, prompt, tvCtx)
-            } finally {
-                val finalRes = res ?: Result.failure(IllegalStateException("Gemini A2UI request aborted"))
-                mainHandler.post {
-                    if (reqGen != geminiRequestGen) return@post
-                    geminiBusy = false
-                    finalRes.onSuccess { payload ->
-                        a2uiInput = payload
-                        a2ui.processJson(payload).onSuccess { count ->
-                            a2uiRevision++
-                            a2uiFeedback = "✓ Gemini generated & applied $count live A2UI surface message(s)"
-                            showToast("✓ Gemini A2UI shelf added to Home!")
-                        }.onFailure { err ->
-                            a2uiFeedback = "Gemini JSON parse error: ${err.message}"
-                        }
-                    }.onFailure { err ->
-                        val msg = err.message ?: "Error"
-                        a2uiFeedback = "Gemini error: $msg"
-                        showToast("Gemini error: $msg")
-                    }
-                }
-            }
-        }
-    }
-
-    fun applyA2uiJson(payload: String = a2uiInput) {
-        a2ui.processJson(payload).onSuccess { n ->
-            a2uiRevision++
-            a2uiFeedback = "✓ Applied $n A2UI message(s)"
-            showToast("✓ Applied $n A2UI message(s)")
-        }.onFailure { err ->
-            a2uiFeedback = "A2UI error: ${err.message}"
-        }
-    }
-
-    fun clearCustomA2ui() {
-        a2ui.clearCustom()
-        a2uiRevision++
-        a2uiFeedback = "Cleared all A2UI surfaces"
-        showToast("Cleared A2UI surfaces")
     }
 
     private fun drainWebCommands() {
@@ -1570,51 +1276,13 @@ class LauncherViewModel(val bridge: PlatformBridge) {
                         showToast("Rejected invalid wallpaper path")
                     }
                 }
-                is WebCmd.PushA2ui -> applyA2uiJson(cmd.payload)
-                is WebCmd.SetGeminiKey -> {
-                    geminiLastId = null
-                    geminiWebLastId = null
-                    updateConfig { it.copy(geminiApiKey = cmd.key) }
-                    showToast(if (cmd.key.isBlank()) "Cleared Gemini API key" else "✓ Saved Gemini API key")
-                }
-                is WebCmd.SetGeminiModel -> {
-                    if (cmd.model in GEMINI_MODELS) {
-                        geminiLastId = null
-                        geminiWebLastId = null
-                        updateConfig { it.copy(geminiModel = cmd.model) }
-                        showToast("Gemini model: ${cmd.model}")
-                    }
-                }
-                is WebCmd.AskGemini -> {
-                    if (geminiListening) {
-                        bridge.stopVoiceRecording()
-                        geminiListening = false
-                    }
-                    geminiPrompt = cmd.prompt
-                    openModal(ActiveModal.Gemini)
-                    askGeminiText(cmd.prompt, isWeb = true)
-                }
-                is WebCmd.AskGeminiVoice -> {
-                    webCompanion.releaseVoiceBytes(cmd.bytes.size)
-                    if (geminiListening) {
-                        bridge.stopVoiceRecording()
-                        geminiListening = false
-                    }
-                    geminiTextMode = false
-                    openModal(ActiveModal.Gemini)
-                    askGeminiVoice(cmd.bytes, cmd.mime, isWeb = true)
-                }
-                is WebCmd.GeminiA2ui -> {
-                    geminiPrompt = cmd.prompt
-                    askGeminiA2ui(cmd.prompt)
-                }
                 is WebCmd.SetScreensaverStyle -> {
                     val style = ScreensaverStyle.entries.find { it.name == cmd.style } ?: ScreensaverStyle.Classic
                     updateConfig { it.copy(screensaverStyle = style) }
                     showToast("Screensaver Style: ${style.label}")
                 }
                 is WebCmd.ImportConfigJson -> {
-                    if (applyRestoredConfig(cmd.json, allowKeyOverwrite = false)) {
+                    if (applyRestoredConfig(cmd.json)) {
                         showToast("Restored backup configuration!")
                     }
                 }
@@ -1666,12 +1334,6 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         }
 
         if (isDown && keyCode == KeyEvent.KEYCODE_HOME) {
-            if (geminiListening) {
-                bridge.stopVoiceRecording()
-                geminiListening = false
-            }
-            bridge.stopSpeaking()
-            geminiSpeaking = false
             modalStack.clear()
             modal = ActiveModal.None
             modalCloseFocused = false
@@ -1685,9 +1347,9 @@ class LauncherViewModel(val bridge: PlatformBridge) {
             return true
         }
 
-        if (isDown && (keyCode == KeyEvent.KEYCODE_SEARCH || keyCode == KeyEvent.KEYCODE_VOICE_ASSIST)) {
-            if (modal == ActiveModal.None && config.geminiEnabled) {
-                triggerDockAction(7)
+        if (isDown && keyCode == KeyEvent.KEYCODE_SEARCH) {
+            if (modal == ActiveModal.None) {
+                triggerDockAction(2)
                 return true
             }
         }

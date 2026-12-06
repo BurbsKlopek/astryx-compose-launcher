@@ -1,7 +1,5 @@
 package com.astryxtv.composelauncher.platform
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.PendingIntent
@@ -27,12 +25,9 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
 import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioRecord
 import android.media.AudioTrack
-import android.media.MediaRecorder
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -46,11 +41,6 @@ import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
 import android.provider.Settings
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.KeyEvent
@@ -64,28 +54,18 @@ import com.astryxtv.composelauncher.model.DiscoveredCastDevice
 import com.astryxtv.composelauncher.model.ThirdPartyCastApp
 import com.astryxtv.composelauncher.model.TvAppInfo
 import com.astryxtv.composelauncher.model.TvSystemStatus
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.lang.ref.WeakReference
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 class PlatformBridge(context: Context) {
 
@@ -93,7 +73,6 @@ class PlatformBridge(context: Context) {
         private const val MAX_CAST_DEVICES = 32
         private const val MAX_RESOLVE_QUEUE = 64
         private const val MAX_TXT_ATTR_LEN = 128
-        private const val KEYSTORE_ALIAS = "astryx_compose_secret_aes_gcm"
         private val CTRL_CHAR_RE = Regex("[\\u0000-\\u001F\\u007F]")
     }
 
@@ -153,24 +132,14 @@ class PlatformBridge(context: Context) {
     @Volatile
     private var isShutdown = false
     private val castDiscLock = Any()
-    private val voiceLock = Any()
-    private val speechLock = Any()
     @Volatile private var lastNetKey: String = ""
 
     @Synchronized
     fun shutdown() {
         isShutdown = true
-        stopVoiceSession()
         stopAirPlayNsd()
         stopGoogleCastDiscovery()
         airPlayAudioStop()
-        try {
-            ttsReady = false
-            pendingTtsText = null
-            ttsEngine?.shutdown()
-            ttsEngine = null
-        } catch (_: Throwable) {
-        }
         unregisterDisplayWatcher()
         unregisterPackageWatcher()
         unregisterNetworkWatcher()
@@ -939,64 +908,6 @@ class PlatformBridge(context: Context) {
         prefs.edit().putString(key, value).apply()
     }
 
-    private fun getOrCreateKeystoreKey(): SecretKey? = try {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey) ?: run {
-            val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-            gen.init(
-                KeyGenParameterSpec.Builder(
-                    KEYSTORE_ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build(),
-            )
-            gen.generateKey()
-        }
-    } catch (_: Throwable) {
-        null
-    }
-
-    fun setEncryptedSecret(key: String, plainValue: String) {
-        if (plainValue.isEmpty()) {
-            prefs.edit().remove("enc_$key").apply()
-            return
-        }
-        try {
-            val secretKey = getOrCreateKeystoreKey() ?: return
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-            val iv = cipher.iv
-            val ct = cipher.doFinal(plainValue.toByteArray(Charsets.UTF_8))
-            val combined = ByteArray(1 + iv.size + ct.size)
-            combined[0] = iv.size.toByte()
-            System.arraycopy(iv, 0, combined, 1, iv.size)
-            System.arraycopy(ct, 0, combined, 1 + iv.size, ct.size)
-            prefs.edit().putString("enc_$key", Base64.encodeToString(combined, Base64.NO_WRAP)).apply()
-        } catch (_: Throwable) {
-        }
-    }
-
-    fun getEncryptedSecret(key: String): String {
-        val raw = prefs.getString("enc_$key", null) ?: return ""
-        return try {
-            val data = Base64.decode(raw, Base64.NO_WRAP)
-            if (data.size < 14) return ""
-            val ivLen = data[0].toInt() and 0xFF
-            if (ivLen < 8 || 1 + ivLen >= data.size) return ""
-            val iv = data.copyOfRange(1, 1 + ivLen)
-            val ct = data.copyOfRange(1 + ivLen, data.size)
-            val secretKey = getOrCreateKeystoreKey() ?: return ""
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
-            String(cipher.doFinal(ct), Charsets.UTF_8)
-        } catch (_: Throwable) {
-            ""
-        }
-    }
-
     private fun signingCertDigests(pkgInfo: android.content.pm.PackageInfo?): Set<String> {
         if (pkgInfo == null) return emptySet()
         val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -1124,496 +1035,6 @@ class PlatformBridge(context: Context) {
         }
     } catch (t: Throwable) {
         "ERR:${t.message ?: t.javaClass.simpleName}"
-    }
-
-    // =========================================================================
-    // Native Gemini Voice Capture (16kHz PCM -> WAV + VAD) & Audio Playback
-    // =========================================================================
-
-    @Volatile var isRecordingVoice = false
-        private set
-    @Volatile var voiceAutoStopped = false
-        private set
-    @Volatile var voiceLevel = 0f
-        private set
-    @Volatile private var recordedWavBytes: ByteArray = ByteArray(0)
-    @Volatile private var recordThread: Thread? = null
-    @Volatile private var activeAudioRecord: AudioRecord? = null
-
-    @Volatile var isPlayingSpeech = false
-        private set
-    @Volatile private var activeSpeechCancel: AtomicBoolean? = null
-    @Volatile private var currentSpeakLevel = 0f
-    @Volatile private var activeAudioTrack: AudioTrack? = null
-    @Volatile private var ttsEngine: TextToSpeech? = null
-    @Volatile private var ttsReady = false
-    @Volatile private var pendingTtsText: String? = null
-
-    private fun ensureTts() {
-        if (ttsEngine != null || isShutdown) return
-        val act = activityRef?.get() ?: return
-        act.runOnUiThread {
-            try {
-                if (ttsEngine == null && !isShutdown) {
-                    ttsEngine = TextToSpeech(appContext) { status ->
-                        if (isShutdown) {
-                            try {
-                                ttsEngine?.shutdown()
-                                ttsEngine = null
-                            } catch (_: Throwable) {
-                            }
-                            return@TextToSpeech
-                        }
-                        if (status == TextToSpeech.SUCCESS) {
-                            ttsEngine?.language = Locale.UK
-                            ttsEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                                override fun onStart(utteranceId: String?) {
-                                    isPlayingSpeech = true
-                                    currentSpeakLevel = 0.55f
-                                }
-
-                                override fun onDone(utteranceId: String?) {
-                                    isPlayingSpeech = false
-                                    currentSpeakLevel = 0f
-                                }
-
-                                @Deprecated("Deprecated in Java")
-                                override fun onError(utteranceId: String?) {
-                                    isPlayingSpeech = false
-                                    currentSpeakLevel = 0f
-                                }
-                            })
-                            ttsReady = true
-                            val pending = pendingTtsText
-                            pendingTtsText = null
-                            if (!pending.isNullOrBlank()) {
-                                try {
-                                    ttsEngine?.speak(pending, TextToSpeech.QUEUE_FLUSH, null, "gemini_reply")
-                                } catch (_: Throwable) {
-                                }
-                            }
-                        }
-                    }
-                }
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    fun startVoiceRecording(): String = synchronized(voiceLock) {
-        try {
-            if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                activityRef?.get()?.let { act ->
-                    act.runOnUiThread {
-                        try {
-                            act.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 901)
-                        } catch (_: Throwable) {
-                        }
-                    }
-                }
-                return@synchronized "NEED_MIC_PERMISSION"
-            }
-            stopSpeaking()
-            if (isRecordingVoice) {
-                return@synchronized "OK"
-            }
-            val sampleRate = 16_000
-            val minBuf = AudioRecord.getMinBufferSize(
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-            ).coerceAtLeast(3200)
-
-            var recorder: AudioRecord? = null
-            for (src in intArrayOf(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                MediaRecorder.AudioSource.MIC,
-                MediaRecorder.AudioSource.DEFAULT,
-            )) {
-                try {
-                    val r = AudioRecord(src, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 2)
-                    if (r.state == AudioRecord.STATE_INITIALIZED) {
-                        recorder = r
-                        break
-                    } else {
-                        r.release()
-                    }
-                } catch (_: Throwable) {
-                }
-            }
-            val rec = recorder ?: return@synchronized "ERR:No microphone found (connect BT mic/earbuds or use Phone Companion)"
-
-            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            var btRouted = false
-            try {
-                if (am != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        val btDev = am.availableCommunicationDevices.firstOrNull {
-                            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-                        }
-                        if (btDev != null) {
-                            btRouted = am.setCommunicationDevice(btDev)
-                        }
-                    } else {
-                        @Suppress("DEPRECATION")
-                        if (am.isBluetoothScoAvailableOffCall && !am.isBluetoothScoOn) {
-                            @Suppress("DEPRECATION")
-                            am.startBluetoothSco()
-                            @Suppress("DEPRECATION")
-                            am.isBluetoothScoOn = true
-                            btRouted = true
-                        }
-                    }
-                }
-            } catch (_: Throwable) {
-            }
-
-            fun cleanupSetupFailure() {
-                activeAudioRecord = null
-                isRecordingVoice = false
-                runCatching { rec.release() }
-                if (btRouted && am != null) {
-                    runCatching {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            am.clearCommunicationDevice()
-                        } else {
-                            @Suppress("DEPRECATION")
-                            am.isBluetoothScoOn = false
-                            @Suppress("DEPRECATION")
-                            am.stopBluetoothSco()
-                        }
-                    }
-                }
-            }
-
-            recordedWavBytes = ByteArray(0)
-            voiceAutoStopped = false
-            voiceLevel = 0f
-            activeAudioRecord = rec
-            isRecordingVoice = true
-
-            try {
-                recordThread = Thread {
-                    val pcmOut = ByteArrayOutputStream(sampleRate * 2 * 8)
-                    val shortBuf = ShortArray(1024)
-                    val byteChunk = ByteArray(2048)
-                    var heardSpeech = false
-                    var speechFrames = 0
-                    var silenceSince = 0L
-                    val startedAt = SystemClock.elapsedRealtime()
-                    try {
-                        rec.startRecording()
-                        while (isRecordingVoice) {
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - startedAt >= 12_000L) {
-                                voiceAutoStopped = true
-                                isRecordingVoice = false
-                                break
-                            }
-                            val n = rec.read(shortBuf, 0, shortBuf.size)
-                            if (n < 0) {
-                                break
-                            } else if (n > 0) {
-                                var sumSq = 0.0
-                                for (i in 0 until n) {
-                                    val s = shortBuf[i].toInt()
-                                    byteChunk[i * 2] = (s and 0xFF).toByte()
-                                    byteChunk[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
-                                    val norm = s / 32768.0
-                                    sumSq += norm * norm
-                                }
-                                pcmOut.write(byteChunk, 0, n * 2)
-                                val rms = sqrt(sumSq / n).toFloat()
-                                val boosted = (rms * 5.2f).coerceIn(0f, 1f)
-                                voiceLevel = voiceLevel * 0.55f + boosted * 0.45f
-                                if (boosted > 0.11f) {
-                                    speechFrames++
-                                    if (speechFrames >= 4) heardSpeech = true
-                                    silenceSince = 0L
-                                } else if (heardSpeech) {
-                                    if (silenceSince == 0L) silenceSince = now
-                                    else if (now - silenceSince >= 1250L) {
-                                        voiceAutoStopped = true
-                                        isRecordingVoice = false
-                                        break
-                                    }
-                                }
-                            } else {
-                                Thread.sleep(15)
-                            }
-                        }
-                    } catch (_: Throwable) {
-                    } finally {
-                        voiceLevel = 0f
-                        isRecordingVoice = false
-                        if (activeAudioRecord === rec) activeAudioRecord = null
-                        runCatching { rec.stop() }
-                        runCatching { rec.release() }
-                        if (btRouted && am != null) {
-                            runCatching {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    am.clearCommunicationDevice()
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    am.isBluetoothScoOn = false
-                                    @Suppress("DEPRECATION")
-                                    am.stopBluetoothSco()
-                                }
-                            }
-                        }
-                        val pcm = pcmOut.toByteArray()
-                        if (pcm.size >= 1600) {
-                            recordedWavBytes = wrapPcmAsWav(pcm, sampleRate, 1, 16)
-                        }
-                    }
-                }.apply {
-                    name = "astryx-voice-rec"
-                    isDaemon = true
-                    start()
-                }
-            } catch (t: Throwable) {
-                cleanupSetupFailure()
-                return@synchronized "ERR:${t.message ?: t.javaClass.simpleName}"
-            }
-            ensureTts()
-            "OK"
-        } catch (t: Throwable) {
-            isRecordingVoice = false
-            "ERR:${t.message ?: t.javaClass.simpleName}"
-        }
-    }
-
-    fun stopVoiceRecording(): ByteArray {
-        val t: Thread?
-        synchronized(voiceLock) {
-            isRecordingVoice = false
-            runCatching { activeAudioRecord?.stop() }
-            t = recordThread
-            recordThread = null
-        }
-        try {
-            t?.join(400)
-        } catch (_: Throwable) {
-        }
-        voiceLevel = 0f
-        voiceAutoStopped = false
-        val out = recordedWavBytes
-        recordedWavBytes = ByteArray(0)
-        return out
-    }
-
-    private fun wrapPcmAsWav(pcm: ByteArray, sampleRate: Int, channels: Int, bitsPerSample: Int): ByteArray {
-        val byteRate = sampleRate * channels * (bitsPerSample / 8)
-        val blockAlign = (channels * (bitsPerSample / 8)).toShort()
-        val out = ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN)
-        out.put("RIFF".toByteArray(Charsets.US_ASCII))
-        out.putInt(36 + pcm.size)
-        out.put("WAVE".toByteArray(Charsets.US_ASCII))
-        out.put("fmt ".toByteArray(Charsets.US_ASCII))
-        out.putInt(16)
-        out.putShort(1)
-        out.putShort(channels.toShort())
-        out.putInt(sampleRate)
-        out.putInt(byteRate)
-        out.putShort(blockAlign)
-        out.putShort(bitsPerSample.toShort())
-        out.put("data".toByteArray(Charsets.US_ASCII))
-        out.putInt(pcm.size)
-        out.put(pcm)
-        return out.array()
-    }
-
-    fun playWavBytes(wav: ByteArray): Boolean {
-        if (wav.size < 48) return false
-        return try {
-            stopSpeaking()
-            val bb = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
-            if (wav[0] != 'R'.code.toByte() || wav[1] != 'I'.code.toByte() ||
-                wav[2] != 'F'.code.toByte() || wav[3] != 'F'.code.toByte() ||
-                wav[8] != 'W'.code.toByte() || wav[9] != 'A'.code.toByte() ||
-                wav[10] != 'V'.code.toByte() || wav[11] != 'E'.code.toByte()
-            ) {
-                return false
-            }
-            var pos = 12
-            var sampleRate = 24_000
-            var channels = 1
-            var bitsPerSample = 16
-            var audioFormat = 1
-            var dataStart = -1
-            var dataLen = 0
-            while (pos + 8 <= wav.size) {
-                val c0 = wav[pos].toInt().toChar()
-                val c1 = wav[pos + 1].toInt().toChar()
-                val c2 = wav[pos + 2].toInt().toChar()
-                val c3 = wav[pos + 3].toInt().toChar()
-                val chunkSizeU = bb.getInt(pos + 4).toLong() and 0xFFFF_FFFFL
-                val chunkDataLong = pos.toLong() + 8L
-                val wavSizeLong = wav.size.toLong()
-                if (chunkDataLong > wavSizeLong) break
-                val chunkData = chunkDataLong.toInt()
-                if (c0 == 'f' && c1 == 'm' && c2 == 't' && c3 == ' ' && chunkDataLong + 16L <= wavSizeLong) {
-                    audioFormat = bb.getShort(chunkData).toInt() and 0xFFFF
-                    channels = bb.getShort(chunkData + 2).toInt().coerceIn(1, 2)
-                    sampleRate = bb.getInt(chunkData + 4).coerceIn(8_000, 48_000)
-                    bitsPerSample = bb.getShort(chunkData + 14).toInt() and 0xFFFF
-                } else if (c0 == 'd' && c1 == 'a' && c2 == 't' && c3 == 'a') {
-                    dataStart = chunkData
-                    val avail = (wavSizeLong - chunkDataLong).coerceAtLeast(0L)
-                    dataLen = minOf(chunkSizeU, avail).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                    break
-                }
-                val nextPos = chunkDataLong + chunkSizeU + (chunkSizeU and 1L)
-                if (nextPos <= pos.toLong() || nextPos > wavSizeLong) break
-                pos = nextPos.toInt()
-            }
-            if (audioFormat != 1 || bitsPerSample != 16 || dataStart < 0 || dataLen <= 0) return false
-
-            val blockAlign = channels * 2
-            val alignedDataLen = (dataLen / blockAlign) * blockAlign
-            if (alignedDataLen <= 0) return false
-
-            val chMask = if (channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
-            val minBuf = AudioTrack.getMinBufferSize(sampleRate, chMask, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(chMask)
-                        .build(),
-                )
-                .setBufferSizeInBytes(minBuf * 2)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-
-            val myCancel = AtomicBoolean(false)
-            synchronized(speechLock) {
-                activeAudioTrack = track
-                activeSpeechCancel = myCancel
-                isPlayingSpeech = true
-            }
-
-            try {
-                Thread {
-                    try {
-                        track.play()
-                        var offset = dataStart
-                        val end = dataStart + alignedDataLen
-                        val maxChunk = (2048 / blockAlign) * blockAlign
-                        while (offset < end && !myCancel.get()) {
-                            val n = (end - offset).coerceAtMost(maxChunk)
-                            var sumSq = 0.0
-                            val samples = n / 2
-                            if (samples > 0) {
-                                for (i in 0 until samples) {
-                                    val lo = wav[offset + i * 2].toInt() and 0xFF
-                                    val hi = wav[offset + i * 2 + 1].toInt()
-                                    val s = ((hi shl 8) or lo).toShort().toInt()
-                                    val norm = s / 32768.0
-                                    sumSq += norm * norm
-                                }
-                                val rms = sqrt(sumSq / samples).toFloat()
-                                currentSpeakLevel = currentSpeakLevel * 0.5f + (rms * 4.2f).coerceIn(0.08f, 1f) * 0.5f
-                            }
-                            val written = track.write(wav, offset, n)
-                            if (written <= 0) break
-                            offset += written
-                        }
-                    } catch (_: Throwable) {
-                    } finally {
-                        synchronized(speechLock) {
-                            if (activeAudioTrack === track) {
-                                activeAudioTrack = null
-                                activeSpeechCancel = null
-                                currentSpeakLevel = 0f
-                                isPlayingSpeech = false
-                            }
-                            runCatching { track.stop() }
-                            runCatching { track.release() }
-                        }
-                    }
-                }.apply {
-                    name = "astryx-tts-play"
-                    isDaemon = true
-                    start()
-                }
-            } catch (t: Throwable) {
-                synchronized(speechLock) {
-                    if (activeAudioTrack === track) {
-                        activeAudioTrack = null
-                        activeSpeechCancel = null
-                        isPlayingSpeech = false
-                        currentSpeakLevel = 0f
-                    }
-                    runCatching { track.release() }
-                }
-                return false
-            }
-            true
-        } catch (_: Throwable) {
-            isPlayingSpeech = false
-            currentSpeakLevel = 0f
-            false
-        }
-    }
-
-    fun speakFallbackTts(text: String) {
-        if (text.isBlank()) return
-        pendingTtsText = text
-        ensureTts()
-        activityRef?.get()?.runOnUiThread {
-            try {
-                if (ttsReady) {
-                    pendingTtsText = null
-                    ttsEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "gemini_reply")
-                }
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    fun stopSpeaking() {
-        synchronized(speechLock) {
-            activeSpeechCancel?.set(true)
-            isPlayingSpeech = false
-            currentSpeakLevel = 0f
-            pendingTtsText = null
-            val track = activeAudioTrack
-            if (track != null) {
-                runCatching { track.pause() }
-                runCatching { track.flush() }
-                runCatching { track.stop() }
-            }
-        }
-        try {
-            ttsEngine?.stop()
-        } catch (_: Throwable) {
-        }
-    }
-
-    fun stopVoiceSession() {
-        synchronized(voiceLock) {
-            isRecordingVoice = false
-            runCatching { activeAudioRecord?.stop() }
-        }
-        stopSpeaking()
-    }
-
-    fun getSpeakLevel(): Float {
-        if (!isPlayingSpeech) return 0f
-        if (activeAudioTrack == null) {
-            val t = System.currentTimeMillis() / 110.0
-            return (0.35 + 0.35 * kotlin.math.sin(t) * kotlin.math.cos(t * 1.7)).toFloat().coerceIn(0.1f, 0.85f)
-        }
-        return currentSpeakLevel
     }
 
     // =========================================================================

@@ -24,7 +24,6 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 private val WHITESPACE_RE = Regex("\\s+")
@@ -35,19 +34,12 @@ private const val MAX_CONNS_PER_IP = 4
 private const val MAX_WEB_HEADERS = 64
 private const val MAX_WEB_LINE_BYTES = 8192
 private const val MAX_WEB_BODY_BYTES = 16 * 1024 * 1024
-private const val MAX_QUEUED_VOICE_BYTES = 16L * 1024L * 1024L
 
 private const val SECURITY_HEADERS =
     "X-Content-Type-Options: nosniff\r\n" +
         "X-Frame-Options: DENY\r\n" +
         "Referrer-Policy: no-referrer\r\n" +
         "Cache-Control: no-store\r\n"
-
-private val SUPPORTED_GEMINI_MODELS = setOf(
-    "gemini-4-hydrogen",
-    "gemini-4-neon",
-    "gemini-3.5-flash-lite",
-)
 
 sealed interface WebCmd {
     data class SetCity(val city: String) : WebCmd
@@ -56,14 +48,8 @@ sealed interface WebCmd {
     data class SetScene(val scene: String) : WebCmd
     data class SetTheme(val theme: String) : WebCmd
     data class CustomWallpaperUploaded(val path: String) : WebCmd
-    data class PushA2ui(val payload: String) : WebCmd
     data class ImportConfigJson(val json: String) : WebCmd
     data object TriggerSleep : WebCmd
-    data class SetGeminiKey(val key: String) : WebCmd
-    data class SetGeminiModel(val model: String) : WebCmd
-    data class AskGemini(val prompt: String) : WebCmd
-    data class AskGeminiVoice(val bytes: ByteArray, val mime: String) : WebCmd
-    data class GeminiA2ui(val prompt: String) : WebCmd
     data class SetScreensaverStyle(val style: String) : WebCmd
     data class CastVideoUrl(val url: String, val title: String) : WebCmd
     data class CastPhotoUploaded(val path: String) : WebCmd
@@ -405,7 +391,6 @@ class WebCompanionServer(private val bridge: PlatformBridge) {
     private val runStopRef = AtomicReference(AtomicBoolean(true))
     private val tokenRef = AtomicReference("")
     private val boundPeerIp = AtomicReference<InetAddress?>(null)
-    private val queuedVoiceBytes = AtomicLong(0L)
     private val localIpRef = AtomicReference("")
     private val cmdQueue = LinkedBlockingQueue<WebCmd>(64)
     private val activeClientSockets = ConcurrentHashMap.newKeySet<Socket>()
@@ -445,11 +430,6 @@ class WebCompanionServer(private val bridge: PlatformBridge) {
         tokenRef.set(fresh)
         boundPeerIp.set(null)
         return fresh
-    }
-
-    fun releaseVoiceBytes(n: Int) {
-        if (n <= 0) return
-        queuedVoiceBytes.updateAndGet { cur -> (cur - n).coerceAtLeast(0L) }
     }
 
     fun setLocalIp(ip: String) {
@@ -795,71 +775,6 @@ class WebCompanionServer(private val bridge: PlatformBridge) {
                     }
                 }
             }
-            "POST" to "/api/a2ui" -> {
-                val payload = body.toString(Charsets.UTF_8)
-                if (sendWebCmd(socket, WebCmd.PushA2ui(payload))) {
-                    respond(socket, "200 OK", "text/plain", "Pushed A2UI surface to TV")
-                }
-            }
-            "POST" to "/api/gemini-key" -> {
-                val rawKey = body.toString(Charsets.UTF_8).trim()
-                val cleanKey = GeminiClient.sanitizeApiKey(rawKey)
-                if (rawKey.isNotEmpty() && cleanKey != rawKey) {
-                    respond(socket, "400 Bad Request", "text/plain", "API key contains invalid characters")
-                } else if (sendWebCmd(socket, WebCmd.SetGeminiKey(cleanKey))) {
-                    respond(socket, "200 OK", "text/plain", if (cleanKey.isEmpty()) "Cleared Gemini API key" else "Saved Gemini API key on TV")
-                }
-            }
-            "POST" to "/api/gemini-model" -> {
-                val m = sanitizeLogStr(body.toString(Charsets.UTF_8), 64).trim()
-                if (m !in SUPPORTED_GEMINI_MODELS) {
-                    respond(socket, "400 Bad Request", "text/plain", "Unsupported Gemini model")
-                } else if (sendWebCmd(socket, WebCmd.SetGeminiModel(m))) {
-                    respond(socket, "200 OK", "text/plain", "Gemini model -> $m")
-                }
-            }
-            "POST" to "/api/gemini-ask" -> {
-                val prompt = body.toString(Charsets.UTF_8).trim()
-                if (prompt.isEmpty()) {
-                    respond(socket, "400 Bad Request", "text/plain", "Enter a prompt first")
-                } else if (sendWebCmd(socket, WebCmd.AskGemini(prompt))) {
-                    respond(socket, "200 OK", "text/plain", "Asking Gemini on TV...")
-                }
-            }
-            "POST" to "/api/gemini-voice" -> {
-                if (body.size < 800) {
-                    respond(socket, "400 Bad Request", "text/plain", "Voice clip too short")
-                } else {
-                    val bodyLen = body.size.toLong()
-                    var reserved = false
-                    while (true) {
-                        val cur = queuedVoiceBytes.get()
-                        if (cur + bodyLen > MAX_QUEUED_VOICE_BYTES) break
-                        if (queuedVoiceBytes.compareAndSet(cur, cur + bodyLen)) {
-                            reserved = true
-                            break
-                        }
-                    }
-                    if (!reserved) {
-                        respond(socket, "503 Service Unavailable", "text/plain", "Voice queue busy, try again")
-                    } else {
-                        val mime = if (contentType.startsWith("audio/")) contentType else "audio/webm"
-                        if (sendWebCmd(socket, WebCmd.AskGeminiVoice(body, mime))) {
-                            respond(socket, "200 OK", "text/plain", "Gemini Voice processing on TV...")
-                        } else {
-                            queuedVoiceBytes.updateAndGet { (it - bodyLen).coerceAtLeast(0L) }
-                        }
-                    }
-                }
-            }
-            "POST" to "/api/gemini-a2ui" -> {
-                val prompt = body.toString(Charsets.UTF_8).trim()
-                if (prompt.isEmpty()) {
-                    respond(socket, "400 Bad Request", "text/plain", "Enter a prompt first")
-                } else if (sendWebCmd(socket, WebCmd.GeminiA2ui(prompt))) {
-                    respond(socket, "200 OK", "text/plain", "Generating A2UI surface with Gemini...")
-                }
-            }
             "POST" to "/api/import-config" -> {
                 val json = body.toString(Charsets.UTF_8)
                 if (sendWebCmd(socket, WebCmd.ImportConfigJson(json))) {
@@ -1006,16 +921,12 @@ class WebCompanionServer(private val bridge: PlatformBridge) {
 
     private fun routeBodyCap(method: String, path: String): Pair<Int, Long> = when (method.uppercase() to path) {
         "POST" to "/api/wallpaper", "POST" to "/api/cast-photo" -> MAX_WEB_BODY_BYTES to 30_000L
-        "POST" to "/api/gemini-voice" -> (8 * 1024 * 1024) to 30_000L
-        "POST" to "/api/import-config", "POST" to "/api/a2ui" -> (256 * 1024) to 15_000L
-        "POST" to "/api/gemini-ask", "POST" to "/api/gemini-a2ui" -> (16 * 1024) to 15_000L
+        "POST" to "/api/import-config" -> (256 * 1024) to 15_000L
         "POST" to "/api/cast-video" -> 4096 to 15_000L
-        "POST" to "/api/gemini-key" -> 512 to 15_000L
         "POST" to "/api/city",
         "POST" to "/api/theme",
         "POST" to "/api/scene",
         "POST" to "/api/screensaver-style",
-        "POST" to "/api/gemini-model",
         "POST" to "/api/airplay-name" -> 256 to 15_000L
         else -> 1024 to 15_000L
     }
@@ -1122,31 +1033,6 @@ private val INDEX_HTML = """<!doctype html>
       <input id="apname" placeholder="AirPlay TV Name (e.g. Astryx TV)"/>
       <button class="sec" onclick="post('/api/airplay-name',document.getElementById('apname').value)">Set AirPlay Name</button>
       <button class="sec" onclick="post('/api/airplay-toggle','')">Toggle AirPlay ON/OFF</button>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>✨ Gemini AI (TV Assistant &amp; A2UI)</h2>
-    <div class="row">
-      <input id="gkey" type="password" placeholder="Paste Gemini API key (AIza...)"/>
-      <button class="sec" onclick="post('/api/gemini-key',document.getElementById('gkey').value)">Save Key</button>
-    </div>
-    <div class="row">
-      <select id="gmodel" onchange="post('/api/gemini-model',this.value)">
-        <option value="gemini-4-hydrogen">gemini-4-hydrogen (Fast Balanced)</option>
-        <option value="gemini-4-neon">gemini-4-neon (Frontier)</option>
-        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Ultra Fast)</option>
-      </select>
-    </div>
-    <div class="row">
-      <button id="micbtn" onclick="toggleMic()">🎤 Tap to Speak (Voice Chat)</button>
-    </div>
-    <div class="row">
-      <input id="gprompt" placeholder="Or type a question / TV dashboard shelf..."/>
-    </div>
-    <div class="row">
-      <button class="sec" onclick="post('/api/gemini-ask',document.getElementById('gprompt').value)">✨ Ask Text</button>
-      <button class="sec" onclick="post('/api/gemini-a2ui',document.getElementById('gprompt').value)">🧩 Build A2UI Shelf</button>
     </div>
   </div>
 
@@ -1300,36 +1186,6 @@ async function castPhoto(){
   const r=await fetch('/api/cast-photo',{method:'POST',headers:{'X-Astryx-Token':getTok()},body:buf});
   checkAuth(r);
   toast(await r.text());
-}
-let mediaRec=null,micChunks=[];
-async function toggleMic(){
-  const btn=document.getElementById('micbtn');
-  if(mediaRec&&mediaRec.state==='recording'){
-    mediaRec.stop();
-    return;
-  }
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-    toast('Use HTTPS or TV mic for voice capture');return;
-  }
-  try{
-    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
-    micChunks=[];
-    mediaRec=new MediaRecorder(stream);
-    mediaRec.ondataavailable=e=>{if(e.data.size>0)micChunks.push(e.data);};
-    mediaRec.onstop=async()=>{
-      stream.getTracks().forEach(t=>t.stop());
-      btn.textContent='🎤 Tap to Speak (Voice Chat)';
-      const mime=(mediaRec.mimeType||'audio/webm').split(';')[0];
-      const blob=new Blob(micChunks,{type:mime});
-      toast('Sending voice to Gemini on TV...');
-      const r=await fetch('/api/gemini-voice',{method:'POST',headers:{'Content-Type':mime,'X-Astryx-Token':getTok()},body:await blob.arrayBuffer()});
-      checkAuth(r);
-      toast(await r.text());
-    };
-    mediaRec.start();
-    btn.textContent='⏹ Tap to Send Voice...';
-    toast('Listening...');
-  }catch(err){toast('Mic error: '+err.message);}
 }
 </script>
 </body>

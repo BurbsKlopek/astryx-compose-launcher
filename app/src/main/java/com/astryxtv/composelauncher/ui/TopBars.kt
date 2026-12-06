@@ -374,7 +374,6 @@ fun TopRightDockPill(
                                 focused -> Color(252, 138, 138)
                                 else -> Color(248, 113, 113)
                             }
-                            actionId == 7 && !focused -> accent
                             actionId == 8 && isCastingNow -> Color(52, 211, 153)
                             focused -> Color.White
                             else -> Color(225, 232, 245)

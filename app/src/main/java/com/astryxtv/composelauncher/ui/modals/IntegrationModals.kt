@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,304 +18,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astryxtv.composelauncher.data.AIRPLAY_AUDIO_PORT
-import com.astryxtv.composelauncher.data.GeminiClient
 import com.astryxtv.composelauncher.data.QrCodeGenerator
 import com.astryxtv.composelauncher.data.WEB_COMPANION_PORT
 import com.astryxtv.composelauncher.model.AIRPLAY_NAME_PRESETS
-import com.astryxtv.composelauncher.model.ActiveModal
 import com.astryxtv.composelauncher.state.LauncherViewModel
-import com.astryxtv.composelauncher.ui.GeminiVoiceOrb
 import com.astryxtv.composelauncher.ui.QrCodeView
 import com.astryxtv.composelauncher.ui.drawSettingIcon
 import com.astryxtv.composelauncher.ui.inLogicalDp
 import com.astryxtv.composelauncher.ui.settingIconColor
-
-@Composable
-fun GeminiVoiceOrbModal(vm: LauncherViewModel) {
-    val accent = vm.config.accent()
-    val hasKey = vm.config.geminiApiKey.trim().isNotEmpty()
-    val listeningNow = vm.geminiListening
-    val busyNow = vm.geminiBusy
-    val isSpeaking = vm.geminiSpeaking
-
-    fun toggleVoice() {
-        when {
-            !hasKey -> vm.openModal(ActiveModal.GeminiSettings)
-            listeningNow -> vm.finishGeminiVoiceListen()
-            isSpeaking -> {
-                vm.bridge.stopSpeaking()
-                vm.geminiSpeaking = false
-                vm.startGeminiVoiceListen()
-            }
-            !busyNow -> vm.startGeminiVoiceListen()
-        }
-    }
-
-    ModalDpadHandler(vm) { code ->
-        when {
-            isSelectKey(code) -> { toggleVoice(); true }
-            else -> false
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(4, 7, 16, 178))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                vm.closeModalStep()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .width(580.dp)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-        ) {
-            GeminiVoiceOrb(
-                timeProvider = { vm.timeSec },
-                accent = accent,
-                accent2 = vm.config.accent2(),
-                listening = listeningNow,
-                thinking = busyNow,
-                speaking = isSpeaking,
-                audioLevel = vm.geminiAudioLevel,
-                onClick = { toggleVoice() },
-            )
-            Spacer(Modifier.height(6.dp))
-            val caption = when {
-                !hasKey -> "Set Gemini API key in Settings → Gemini AI"
-                listeningNow -> "Listening..."
-                busyNow -> "Thinking..."
-                isSpeaking -> "Speaking..."
-                else -> "Press OK to Speak"
-            }
-            val captionCol = when {
-                listeningNow -> Color(52, 211, 153)
-                !hasKey -> Color(251, 191, 36)
-                else -> accent
-            }
-            Text(caption, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = captionCol)
-
-            if (vm.geminiReply.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text(vm.geminiReply, fontSize = 16.sp, color = Color(240, 246, 255, 235))
-            } else if (vm.a2uiFeedback.startsWith("Gemini error:")) {
-                Spacer(Modifier.height(8.dp))
-                Text(vm.a2uiFeedback, fontSize = 13.5.sp, color = Color(248, 113, 113))
-            }
-        }
-    }
-}
-
-@Composable
-fun GeminiSettingsModal(vm: LauncherViewModel) {
-    val accent = vm.config.accent()
-    val hasKey = vm.config.geminiApiKey.trim().isNotEmpty()
-    val compHost = "http://${vm.localIp}:$WEB_COMPANION_PORT"
-
-    fun runRow(idx: Int) {
-        when (idx) {
-            0 -> {
-                vm.updateConfig { it.copy(geminiEnabled = !it.geminiEnabled) }
-                if (!vm.config.geminiEnabled) vm.geminiReply = ""
-                vm.showToast(if (vm.config.geminiEnabled) "Gemini AI ON" else "Gemini AI OFF")
-            }
-            1 -> {
-                val nextM = GeminiClient.nextModel(vm.config.geminiModel)
-                vm.updateConfig { it.copy(geminiModel = nextM) }
-                vm.showToast("Gemini Model: $nextM")
-            }
-            2 -> vm.openModal(ActiveModal.PhoneCompanion)
-            3 -> {
-                val p = vm.geminiPrompt.trim()
-                if (p.isNotEmpty()) {
-                    vm.geminiTextMode = false
-                    vm.openModal(ActiveModal.Gemini)
-                    vm.askGeminiText(p)
-                }
-            }
-            4 -> {
-                val p = "Recommend 3 great movies or shows to watch tonight with a quick spoken pitch for each."
-                vm.geminiPrompt = p
-                vm.geminiTextMode = false
-                vm.openModal(ActiveModal.Gemini)
-                vm.askGeminiText(p)
-            }
-            5 -> {
-                val p = "Give me a warm, concise evening TV briefing based on my current time, city, and weather."
-                vm.geminiPrompt = p
-                vm.geminiTextMode = false
-                vm.openModal(ActiveModal.Gemini)
-                vm.askGeminiText(p)
-            }
-            else -> {
-                vm.clearCustomA2ui()
-                vm.geminiReply = ""
-            }
-        }
-    }
-
-    ModalDpadHandler(vm) { code ->
-        when {
-            code == KeyEvent.KEYCODE_DPAD_DOWN -> { vm.modalFocus = (vm.modalFocus + 1).coerceAtMost(6); true }
-            code == KeyEvent.KEYCODE_DPAD_UP -> {
-                if (vm.modalFocus == 0) vm.modalCloseFocused = true else vm.modalFocus--
-                true
-            }
-            isSelectKey(code) -> { runRow(vm.modalFocus); true }
-            else -> false
-        }
-    }
-
-    ModalShell(vm, "Gemini AI Settings  (Up/Down move · OK select)", 760.dp, 470.dp) {
-        val rows = listOf(
-            Triple("Gemini AI & Top-Bar Icon", if (vm.config.geminiEnabled) "ON" else "OFF", vm.config.geminiEnabled),
-            Triple("Gemini Model", vm.config.geminiModel, true),
-            Triple("API Key (via Phone Companion)", if (hasKey) "✓ Configured ›" else "Set at $compHost ›", hasKey),
-            Triple("Send Text Prompt", if (vm.geminiBusy) "Thinking..." else "Send", false),
-            Triple("Quick Voice: What to Watch", "Run", false),
-            Triple("Quick Voice: Evening Briefing", "Run", false),
-            Triple("Clear Chat & A2UI Surfaces", "Reset", false),
-        )
-        rows.forEachIndexed { idx, (label, valTxt, isOn) ->
-            val focused = vm.modalFocus == idx
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.5.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (focused) accent.copy(alpha = 46f / 255f) else Color(255, 255, 255, 10))
-                    .border(if (focused) 1.8.dp else 1.dp, if (focused) accent else Color(255, 255, 255, 20), RoundedCornerShape(10.dp))
-                    .clickable { vm.modalFocus = idx; runRow(idx) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
-                ModalActionButton(valTxt, isOn, focused, accent) { vm.modalFocus = idx; runRow(idx) }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = vm.geminiPrompt,
-            onValueChange = { vm.geminiPrompt = it },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = accent,
-                unfocusedBorderColor = Color(255, 255, 255, 36),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { vm.textFieldFocused = it.isFocused },
-        )
-    }
-}
-
-@Composable
-fun A2uiModal(vm: LauncherViewModel) {
-    val accent = vm.config.accent()
-    fun triggerBtn(idx: Int) {
-        when (idx) {
-            0 -> {
-                val p = vm.geminiPrompt.trim()
-                if (p.isNotEmpty()) vm.askGeminiText(p)
-            }
-            1 -> {
-                val p = vm.geminiPrompt.trim().ifEmpty { "Create a Tonight on TV dashboard shelf" }
-                vm.askGeminiA2ui(p)
-            }
-            2 -> {
-                val nextM = GeminiClient.nextModel(vm.config.geminiModel)
-                vm.updateConfig { it.copy(geminiModel = nextM) }
-                vm.a2uiFeedback = "Switched Gemini model to $nextM"
-            }
-            3 -> vm.applyA2uiJson()
-            else -> {
-                vm.clearCustomA2ui()
-                vm.geminiReply = ""
-            }
-        }
-    }
-
-    ModalDpadHandler(vm) { code ->
-        when {
-            code == KeyEvent.KEYCODE_DPAD_LEFT -> { vm.modalFocus = (vm.modalFocus - 1).coerceAtLeast(0); true }
-            code == KeyEvent.KEYCODE_DPAD_RIGHT -> { vm.modalFocus = (vm.modalFocus + 1).coerceAtMost(4); true }
-            code == KeyEvent.KEYCODE_DPAD_UP -> { vm.modalCloseFocused = true; true }
-            isSelectKey(code) -> { triggerBtn(vm.modalFocus); true }
-            else -> false
-        }
-    }
-
-    ModalShell(vm, "A2UI v1.0 & Gemini Live Surfaces", 780.dp, 470.dp) {
-        Text(
-            "Ask Gemini to generate custom TV A2UI shelves, or paste A2UI JSON messages directly.",
-            fontSize = 12.5.sp,
-            color = Color(195, 210, 234),
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = vm.geminiPrompt,
-            onValueChange = { vm.geminiPrompt = it },
-            singleLine = true,
-            label = { Text("Gemini Prompt", color = accent) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = accent,
-                unfocusedBorderColor = Color(255, 255, 255, 36),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { vm.textFieldFocused = it.isFocused },
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ModalActionButton("Ask Gemini", false, vm.modalFocus == 0, accent) { vm.modalFocus = 0; triggerBtn(0) }
-            ModalActionButton("Generate A2UI", true, vm.modalFocus == 1, accent) { vm.modalFocus = 1; triggerBtn(1) }
-            ModalActionButton(vm.config.geminiModel, false, vm.modalFocus == 2, accent) { vm.modalFocus = 2; triggerBtn(2) }
-            ModalActionButton("Apply JSON", false, vm.modalFocus == 3, accent) { vm.modalFocus = 3; triggerBtn(3) }
-            ModalActionButton("Clear", false, vm.modalFocus == 4, accent) { vm.modalFocus = 4; triggerBtn(4) }
-        }
-        if (vm.a2uiFeedback.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(vm.a2uiFeedback, fontSize = 12.sp, color = accent)
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = vm.a2uiInput,
-            onValueChange = { vm.a2uiInput = it },
-            maxLines = 6,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = accent,
-                unfocusedBorderColor = Color(255, 255, 255, 36),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { vm.textFieldFocused = it.isFocused },
-        )
-    }
-}
 
 @Composable
 fun CastHubModal(vm: LauncherViewModel) {

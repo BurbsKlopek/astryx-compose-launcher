@@ -147,7 +147,7 @@ fun AstryxComposeRoot(vm: LauncherViewModel) {
             // Bottom RAM chip, Cast status, Now Playing, Net/VPN pill & Toast
             BottomStatusOverlays(vm)
 
-            // Active Modal Dialog / Voice Orb / Cinema Ribbon Settings
+            // Active Modal Dialog / Cinema Ribbon Settings
             AstryxModalsHost(vm)
         }
     }

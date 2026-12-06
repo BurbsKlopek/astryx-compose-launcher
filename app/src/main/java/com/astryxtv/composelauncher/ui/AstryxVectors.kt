@@ -1,9 +1,6 @@
 package com.astryxtv.composelauncher.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -12,7 +9,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -25,7 +21,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.astryxtv.composelauncher.data.QrCodeGenerator
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -130,22 +125,6 @@ fun DrawScope.drawDockIcon(center: Offset, idx: Int, color: Color) {
                 )
             }
         }
-        4 -> {
-            val topPath = Path().apply {
-                moveTo(center.x, center.y - 7.0f)
-                lineTo(center.x + 7.0f, center.y - 2.5f)
-                lineTo(center.x, center.y + 2.0f)
-                lineTo(center.x - 7.0f, center.y - 2.5f)
-                close()
-            }
-            drawPath(topPath, color, style = stroke)
-            val botPath = Path().apply {
-                moveTo(center.x - 6.5f, center.y + 2.5f)
-                lineTo(center.x, center.y + 6.5f)
-                lineTo(center.x + 6.5f, center.y + 2.5f)
-            }
-            drawPath(botPath, color, style = stroke)
-        }
         5 -> {
             val path = Path()
             for (step in 0..14) {
@@ -157,30 +136,6 @@ fun DrawScope.drawDockIcon(center: Offset, idx: Int, color: Color) {
             val tip = center + Offset(cos(-0.5f) * 6.0f, sin(-0.5f) * 6.0f)
             drawLine(color, tip, tip + Offset(-3.8f, -0.5f), strokeWidth = 1.8f, cap = StrokeCap.Round)
             drawLine(color, tip, tip + Offset(0.5f, -3.8f), strokeWidth = 1.8f, cap = StrokeCap.Round)
-        }
-        7 -> {
-            val r = 10.5f
-            val ctrl = 0.85f
-            val path = Path().apply {
-                moveTo(center.x, center.y - r)
-                quadraticTo(center.x + ctrl, center.y - ctrl, center.x + r, center.y)
-                quadraticTo(center.x + ctrl, center.y + ctrl, center.x, center.y + r)
-                quadraticTo(center.x - ctrl, center.y + ctrl, center.x - r, center.y)
-                quadraticTo(center.x - ctrl, center.y - ctrl, center.x, center.y - r)
-                close()
-            }
-            val a = color.alpha
-            val brush = Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.00f to Color(27, 161, 227).copy(alpha = a),
-                    0.38f to Color(78, 134, 245).copy(alpha = a),
-                    0.72f to Color(155, 114, 203).copy(alpha = a),
-                    1.00f to Color(217, 101, 112).copy(alpha = a),
-                ),
-                start = center + Offset(-r, -r),
-                end = center + Offset(r, r),
-            )
-            drawPath(path, brush = brush, style = Fill)
         }
         8 -> {
             val left = center.x - 7.0f
@@ -485,198 +440,8 @@ fun DrawScope.drawSettingIcon(c: Offset, kind: Int, color: Color) {
         }
         200 -> drawDockIcon(c, 0, color)
         201 -> drawDockIcon(c, 3, color)
-        203 -> drawDockIcon(c, 7, color)
         16 -> drawDockIcon(c, 8, color)
         else -> drawDockIcon(c, 6, color)
-    }
-}
-
-fun DrawScope.drawGeminiSparkle(c: Offset, radius: Float, color: Color) {
-    val waist = radius * 0.27f
-    val vert = Path().apply {
-        moveTo(c.x, c.y - radius)
-        lineTo(c.x + waist, c.y)
-        lineTo(c.x, c.y + radius)
-        lineTo(c.x - waist, c.y)
-        close()
-    }
-    val horiz = Path().apply {
-        moveTo(c.x - radius, c.y)
-        lineTo(c.x, c.y - waist)
-        lineTo(c.x + radius, c.y)
-        lineTo(c.x, c.y + waist)
-        close()
-    }
-    drawPath(vert, color, style = Fill)
-    drawPath(horiz, color, style = Fill)
-    drawCircle(color, radius = waist * 1.05f, center = c)
-}
-
-@Composable
-fun GeminiVoiceOrb(
-    timeProvider: () -> Float,
-    accent: Color,
-    accent2: Color,
-    listening: Boolean,
-    thinking: Boolean,
-    speaking: Boolean,
-    audioLevel: Float,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val liveC = when {
-        listening -> Color(52, 211, 153)
-        thinking -> Color(168, 85, 247)
-        else -> accent
-    }
-    val clampedLevel = audioLevel.coerceIn(0f, 1f)
-    val ribbonPath = remember { Path() }
-    val micArcPath = remember { Path() }
-
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(206.dp)
-            .clickable(onClick = onClick),
-    ) {
-        inLogicalDp { wDp, hDp ->
-            val timeSec = timeProvider()
-            val energy = when {
-                listening -> 0.30f + clampedLevel * 0.85f
-                speaking -> 0.28f + clampedLevel * 0.80f
-                thinking -> 0.55f + sin(timeSec * 4.2f) * 0.15f
-                else -> 0.14f + sin(timeSec * 1.6f) * 0.04f
-            }
-            val center = Offset(wDp * 0.5f, hDp * 0.5f)
-            val baseR = 56f
-
-            // 1. Expanding Sonar / Atmospheric Aura Rings
-            for (ringI in 0 until 3) {
-                val speed = if (listening || speaking) 0.85f else 0.42f
-                val phase = ((timeSec * speed + ringI * 0.33f) % 1.0f).coerceIn(0f, 1f)
-                val r = baseR + 12f + phase * (38f + energy * 24f)
-                val alpha = ((1f - phase) * (42f + energy * 52f)).coerceIn(0f, 110f) / 255f
-                val rc = if (ringI % 2 == 0) liveC else accent2
-                drawCircle(rc.copy(alpha = alpha), radius = r, center = center, style = Stroke(width = 1.4f))
-            }
-
-            // 2. 28-Bar Radial Soundwave Equalizer
-            val barCount = 28
-            for (b in 0 until barCount) {
-                val ang = (b.toFloat() / barCount.toFloat()) * F_TAU - F_FRAC_PI_2
-                val dir = Offset(cos(ang), sin(ang))
-                val wave = (sin(ang * 4f + timeSec * 7.5f) * 0.5f + 0.5f) *
-                    (cos(ang * 3f - timeSec * 5.2f) * 0.5f + 0.5f)
-                val barLen = when {
-                    listening || speaking -> 4.0f + (clampedLevel * 26.0f + 5.0f) * (0.35f + wave * 0.95f)
-                    thinking -> 4.0f + 10.0f * (sin(ang * 2f + timeSec * 6.5f) * 0.5f + 0.5f)
-                    else -> 2.5f + 2.5f * (sin(ang * 3f + timeSec * 1.8f) * 0.5f + 0.5f)
-                }
-                val inner = center + dir * (baseR + 14f)
-                val outer = center + dir * (baseR + 14f + barLen)
-                val barAlpha = when {
-                    listening || speaking -> (115f + clampedLevel * 135f).coerceIn(90f, 250f) / 255f
-                    thinking -> 145f / 255f
-                    else -> 68f / 255f
-                }
-                val bc = if (b % 2 == 0) liveC else accent2
-                drawLine(bc.copy(alpha = barAlpha), inner, outer, strokeWidth = 2.6f, cap = StrokeCap.Round)
-            }
-
-            // 3. Deep Translucent Core Sphere
-            drawCircle(Color(10, 15, 30, 225), radius = baseR - 2f, center = center)
-            drawCircle(liveC.copy(alpha = 36f / 255f), radius = baseR * (0.68f + energy * 0.14f), center = center)
-
-            // 4. Three Phase-Shifted 64-Vertex Harmonic Liquid-Plasma Ribbons
-            val speed = when {
-                thinking -> 4.8f
-                listening || speaking -> 3.6f
-                else -> 1.4f
-            }
-            val segs = 64
-            val amp = 2.2f + energy * 11.5f
-            for (layerIdx in 0 until 3) {
-                val col: Color
-                val width: Float
-                val dirMul: Float
-                val phaseOff: Float
-                when (layerIdx) {
-                    0 -> {
-                        col = accent2.copy(alpha = 185f / 255f)
-                        width = 2.4f
-                        dirMul = 1.0f
-                        phaseOff = 0.0f
-                    }
-                    1 -> {
-                        col = liveC.copy(alpha = 235f / 255f)
-                        width = 2.8f
-                        dirMul = -1.35f
-                        phaseOff = 1.1f
-                    }
-                    else -> {
-                        col = Color(235, 246, 255, 195)
-                        width = 1.5f
-                        dirMul = 1.75f
-                        phaseOff = 2.3f
-                    }
-                }
-                ribbonPath.reset()
-                for (k in 0 until segs) {
-                    val th = (k.toFloat() / segs.toFloat()) * F_TAU
-                    val h1 = sin(th * 3f + timeSec * speed * dirMul + phaseOff)
-                    val h2 = cos(th * 5f - timeSec * speed * 1.3f * dirMul + phaseOff * 1.7f) * 0.6f
-                    val h3 = sin(th * 7f + timeSec * speed * 0.8f * dirMul) * 0.32f
-                    val r = baseR + amp * (h1 + h2 + h3) * 0.55f
-                    val pt = center + Offset(cos(th) * r, sin(th) * r)
-                    if (k == 0) ribbonPath.moveTo(pt.x, pt.y) else ribbonPath.lineTo(pt.x, pt.y)
-                }
-                ribbonPath.close()
-                drawPath(ribbonPath, col, style = Stroke(width = width))
-            }
-
-            // 5. Twin Orbiting Gemini 4-Point Sparkle Satellites
-            val orbitSpeed = if (thinking) 3.4f else 1.15f
-            for (sat in 0 until 2) {
-                val a = timeSec * orbitSpeed + sat * F_PI
-                val orbitR = baseR + 9f + sin(a * 2f) * 4f
-                val pos = center + Offset(cos(a) * orbitR, sin(a) * orbitR * 0.88f)
-                drawGeminiSparkle(pos, if (thinking) 6.2f else 4.8f, if (sat == 0) Color.White else accent2)
-            }
-
-            // 6. Central Vector State Glyph
-            when {
-                listening -> {
-                    val micC = Color.White
-                    drawRoundRect(
-                        micC,
-                        topLeft = center + Offset(-5f, -12.5f),
-                        size = Size(10f, 16f),
-                        cornerRadius = CornerRadius(5f, 5f),
-                    )
-                    micArcPath.reset()
-                    for (step in 0..12) {
-                        val a = (step / 12f) * F_PI
-                        val pt = center + Offset(cos(a) * 9f, sin(a) * 9f - 3.5f)
-                        if (step == 0) micArcPath.moveTo(pt.x, pt.y) else micArcPath.lineTo(pt.x, pt.y)
-                    }
-                    drawPath(micArcPath, micC, style = Stroke(width = 2.2f, cap = StrokeCap.Round))
-                    drawLine(micC, center + Offset(0f, 5.5f), center + Offset(0f, 11f), strokeWidth = 2.2f)
-                    drawLine(micC, center + Offset(-5f, 11f), center + Offset(5f, 11f), strokeWidth = 2.2f, cap = StrokeCap.Round)
-                }
-                speaking -> {
-                    for (k in -2..2) {
-                        val x = center.x + k * 6.2f
-                        val h = 6f + (1f - abs(k) * 0.28f) * (8f + clampedLevel * 20f * (sin(timeSec * 10f + k) * 0.5f + 0.5f))
-                        drawLine(Color.White, Offset(x, center.y - h), Offset(x, center.y + h), strokeWidth = 3.0f, cap = StrokeCap.Round)
-                    }
-                }
-                else -> {
-                    val pulse = 12.5f + sin(timeSec * if (thinking) 5.0f else 2.0f) * 2.2f
-                    drawGeminiSparkle(center, pulse, Color.White)
-                    drawGeminiSparkle(center + Offset(11.5f, -11.5f), 4.8f, liveC)
-                }
-            }
-        }
     }
 }
 

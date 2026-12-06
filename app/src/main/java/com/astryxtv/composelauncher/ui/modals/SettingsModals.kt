@@ -54,7 +54,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.astryxtv.composelauncher.data.AIRPLAY_AUDIO_PORT
-import com.astryxtv.composelauncher.data.GeminiClient
 import com.astryxtv.composelauncher.data.OtaUpdater
 import com.astryxtv.composelauncher.data.QrCodeGenerator
 import com.astryxtv.composelauncher.data.WEB_COMPANION_PORT
@@ -93,7 +92,6 @@ fun SettingsModal(vm: LauncherViewModel) {
     val tabs = listOf(
         "Appearance" to 201,
         "Weather & HUD" to 4,
-        "Gemini AI" to 203,
         "Apps" to 2,
         "System" to 204,
     )
@@ -157,14 +155,6 @@ fun SettingsModal(vm: LauncherViewModel) {
             SettingRow("Realistic Weather FX Overlay", "Layer 3D rain, snow, storm bolts & rays gently over Custom Photos & UK Sat 1km maps.", if (vm.config.weatherFxOverlay) "ON" else "OFF", vm.config.weatherFxOverlay, 4, 0),
         )
         2 -> listOf(
-            SettingRow("Gemini AI & Top-Bar Icon", "Show or hide the Gemini voice & smart assistant shortcut in the Home top bar.", if (vm.config.geminiEnabled) "ON" else "OFF", vm.config.geminiEnabled, 203, 0),
-            SettingRow("Gemini Model", "Switch between Hydrogen (Balanced), Neon (Frontier), and Flash-Lite (Ultra Fast).", vm.config.geminiModel, true, 203, 1),
-            SettingRow("Launch Voice Orb", "Open Gemini full-screen glowing orb voice chat right now.", "Speak ›", true, 203, 2),
-            SettingRow("API Key & Text Prompts", "Manage your Gemini API key, view reply status, or run voice presets.", if (vm.config.geminiApiKey.isNotBlank()) "Key Saved ›" else "Add Key ›", vm.config.geminiApiKey.isNotBlank(), 203, 2),
-            SettingRow("Quick Voice: What to Watch", "Ask Gemini for 3 personalized movie & TV recommendations tonight.", "Ask ›", false, 203, 2),
-            SettingRow("Clear Chat & A2UI Surfaces", "Reset conversation memory and remove AI-generated Home widgets.", "Clear", false, 203, 2),
-        )
-        3 -> listOf(
             SettingRow("App Sort Order", "Arrange Home apps alphabetically or by most recently opened.", if (vm.config.sortOrder == SortOrder.Alpha) "A – Z" else "Recent", true, 2, 1),
             SettingRow("App Folders", "Browse Streaming, Live TV, Games & Tools folders (hold OK on any app to assign).", "${vm.config.appFolders.size} folders", vm.config.appFolders.isNotEmpty(), 201, 2),
             SettingRow("Mobile / Sideloaded Apps", "Include standard phone/sideloaded APKs alongside native Android TV apps.", if (vm.config.showMobileApps) "ON" else "OFF", vm.config.showMobileApps, 9, 0),
@@ -255,58 +245,31 @@ fun SettingsModal(vm: LauncherViewModel) {
                 vm.updateConfig { it.copy(weatherFxOverlay = !it.weatherFxOverlay) }
                 vm.showToast(if (vm.config.weatherFxOverlay) "Realistic Weather FX Overlay ON" else "Realistic Weather FX Overlay OFF")
             }
-            2 to 0 -> {
-                vm.updateConfig { it.copy(geminiEnabled = !it.geminiEnabled) }
-                if (!vm.config.geminiEnabled) vm.geminiReply = ""
-                vm.showToast(if (vm.config.geminiEnabled) "Gemini AI ON" else "Gemini AI OFF")
-            }
-            2 to 1 -> {
-                val nextM = GeminiClient.nextModel(vm.config.geminiModel)
-                vm.updateConfig { it.copy(geminiModel = nextM) }
-                vm.showToast("Gemini Model: $nextM")
-            }
-            2 to 2 -> {
-                vm.geminiTextMode = false
-                vm.openModal(ActiveModal.Gemini)
-                if (vm.config.geminiApiKey.isNotBlank() && !vm.geminiBusy) vm.startGeminiVoiceListen()
-            }
-            2 to 3 -> vm.openModal(ActiveModal.GeminiSettings)
-            2 to 4 -> {
-                val p = "Recommend 3 great movies or shows to watch tonight with a quick spoken pitch for each."
-                vm.geminiPrompt = p
-                vm.geminiTextMode = false
-                vm.openModal(ActiveModal.Gemini)
-                vm.askGeminiText(p)
-            }
-            2 to 5 -> {
-                vm.clearCustomA2ui()
-                vm.geminiReply = ""
-            }
-            3 to 0 -> vm.updateConfig {
+            2 to 0 -> vm.updateConfig {
                 it.copy(sortOrder = if (it.sortOrder == SortOrder.Alpha) SortOrder.Recent else SortOrder.Alpha)
             }
-            3 to 1 -> { vm.activeFolderIdx = null; vm.openModal(ActiveModal.Folders) }
-            3 to 2 -> vm.updateConfig { it.copy(showMobileApps = !it.showMobileApps) }
-            3 to 3 -> vm.updateConfig { it.copy(showSystemApps = !it.showSystemApps) }
-            3 to 4 -> vm.updateConfig { it.copy(autoClearRamOnHome = !it.autoClearRamOnHome) }
-            3 to 5 -> vm.unhideAllApps()
-            4 to 0 -> vm.openModal(ActiveModal.StartupOptions)
-            4 to 1 -> if (!vm.bridge.openHomeSettings()) vm.showToast("Open Android Settings → Apps → Default Home")
-            4 to 2 -> vm.openModal(ActiveModal.PowerMenu)
-            4 to 3 -> {
+            2 to 1 -> { vm.activeFolderIdx = null; vm.openModal(ActiveModal.Folders) }
+            2 to 2 -> vm.updateConfig { it.copy(showMobileApps = !it.showMobileApps) }
+            2 to 3 -> vm.updateConfig { it.copy(showSystemApps = !it.showSystemApps) }
+            2 to 4 -> vm.updateConfig { it.copy(autoClearRamOnHome = !it.autoClearRamOnHome) }
+            2 to 5 -> vm.unhideAllApps()
+            3 to 0 -> vm.openModal(ActiveModal.StartupOptions)
+            3 to 1 -> if (!vm.bridge.openHomeSettings()) vm.showToast("Open Android Settings → Apps → Default Home")
+            3 to 2 -> vm.openModal(ActiveModal.PowerMenu)
+            3 to 3 -> {
                 vm.bridge.refreshGoogleCastDiscovery()
                 vm.refreshCastEnv()
                 vm.openModal(ActiveModal.CastHub)
             }
-            4 to 4 -> vm.openModal(ActiveModal.PhoneCompanion)
-            4 to 5 -> vm.openModal(ActiveModal.Backup)
-            4 to 6 -> {
+            3 to 4 -> vm.openModal(ActiveModal.PhoneCompanion)
+            3 to 5 -> vm.openModal(ActiveModal.Backup)
+            3 to 6 -> {
                 vm.openModal(ActiveModal.Updater)
                 if (vm.updaterState is UpdaterState.Idle || vm.updaterState is UpdaterState.Error) {
                     vm.checkForUpdate(silent = false)
                 }
             }
-            4 to 7 -> vm.openModal(ActiveModal.Donate)
+            3 to 7 -> vm.openModal(ActiveModal.Donate)
         }
     }
 

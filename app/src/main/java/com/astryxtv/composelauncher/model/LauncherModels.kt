@@ -8,14 +8,6 @@ const val PREF_CONFIG_KEY = "astryx_rust_config_v1"
 const val DONATE_URL = "https://buymeacoffee.com/burbsklopek"
 const val GITHUB_REPO = "BurbsKlopek/astryx-compose-launcher"
 
-const val DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
-const val GEMINI_TTS_MODEL = "gemini-3.8-flash-lite-tts"
-val GEMINI_MODELS = listOf(
-    "gemini-4-hydrogen",
-    "gemini-4-neon",
-    "gemini-3.5-flash-lite",
-)
-
 @Serializable
 enum class AstryxThemeId(val label: String, val surfaceTint: Triple<Int, Int, Int>) {
     Gothic("Astryx Gothic", Triple(14, 16, 28)),
@@ -222,9 +214,6 @@ data class LauncherConfig(
     @SerialName("recents") val recents: List<String> = emptyList(),
     @SerialName("custom_order") val customOrder: List<String> = emptyList(),
     @SerialName("custom_labels") val customLabels: Map<String, String> = emptyMap(),
-    @SerialName("gemini_enabled") val geminiEnabled: Boolean = true,
-    @SerialName("gemini_api_key") val geminiApiKey: String = "",
-    @SerialName("gemini_model") val geminiModel: String = DEFAULT_GEMINI_MODEL,
     @SerialName("cast_enabled") val castEnabled: Boolean = true,
     @SerialName("airplay_enabled") val airplayEnabled: Boolean = true,
     @SerialName("airplay_video_enabled") val airplayVideoEnabled: Boolean = false,
@@ -263,7 +252,7 @@ data class LauncherConfig(
         return f
     }
 
-    fun sanitizedForExport(): LauncherConfig = copy(geminiApiKey = "")
+    fun sanitizedForExport(): LauncherConfig = this
 
     fun sanitize(
         cacheDir: String,
@@ -277,8 +266,6 @@ data class LauncherConfig(
         val lon = if (weatherLon.isFinite() && weatherLon in -180.0..180.0) weatherLon else -0.1278
         val cleanCity = sanitizeConfigText(weatherCity, 120).ifEmpty { "London · UK" }
         val cleanAp = sanitizeConfigText(airplayName, 48).ifEmpty { "Astryx TV" }
-        val cleanModel = geminiModel.trim().let { m -> if (m in GEMINI_MODELS) m else DEFAULT_GEMINI_MODEL }
-        val cleanGeminiKey = geminiApiKey.trim().filter { it.code in 0x21..0x7E }.take(256)
 
         var cleanCustomWp = sanitizeConfigText(customWallpaperPath, 512)
         var cleanScene = weatherScene
@@ -324,8 +311,6 @@ data class LauncherConfig(
             weatherLon = lon,
             weatherCity = cleanCity,
             airplayName = cleanAp,
-            geminiApiKey = cleanGeminiKey,
-            geminiModel = cleanModel,
             customWallpaperPath = cleanCustomWp,
             weatherScene = cleanScene,
             startupAppPkg = cleanStartupPkg,
@@ -428,9 +413,6 @@ sealed interface ActiveModal {
     data object Backup : ActiveModal
     data object StartupOptions : ActiveModal
     data object Search : ActiveModal
-    data object Gemini : ActiveModal
-    data object GeminiSettings : ActiveModal
-    data object A2ui : ActiveModal
     data class AppContext(val packageName: String) : ActiveModal
     data class RenameApp(val packageName: String) : ActiveModal
     data object SettingsQuickMenu : ActiveModal
