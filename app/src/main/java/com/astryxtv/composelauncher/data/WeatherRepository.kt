@@ -412,7 +412,8 @@ object WeatherRepository {
         }
         val decOpts = BitmapFactory.Options().apply {
             inSampleSize = inSample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+            // Opaque wallpapers need no alpha: RGB_565 halves RAM and GPU texture bandwidth
+            inPreferredConfig = Bitmap.Config.RGB_565
             inMutable = true
         }
         var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decOpts) ?: run {
@@ -443,7 +444,8 @@ object WeatherRepository {
 
         if (scene != WeatherScene.LiveEarth) {
             if (!bmp.isMutable) {
-                val mutableCopy = bmp.copy(Bitmap.Config.ARGB_8888, true)
+                val targetCfg = if (bmp.config == Bitmap.Config.RGB_565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+                val mutableCopy = bmp.copy(targetCfg, true)
                 bmp.recycle()
                 bmp = mutableCopy ?: return null
             }
@@ -476,6 +478,16 @@ object WeatherRepository {
                 paint.color = AndroidColor.argb(18, 18, 28, 64)
                 canvas.drawRect(0f, 0f, w, h, paint)
             }
+        }
+        // Promote finalized immutable wallpaper to GPU-only HARDWARE bitmap (drops duplicate CPU copy)
+        val hw = try {
+            bmp.copy(Bitmap.Config.HARDWARE, false)
+        } catch (_: Throwable) {
+            null
+        }
+        if (hw != null) {
+            bmp.recycle()
+            bmp = hw
         }
         return bmp.asImageBitmap()
     }
@@ -531,7 +543,7 @@ object WeatherRepository {
                 }
             }
         }
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
         out.setPixels(pix, 0, w, 0, 0, w, h)
         return out
     }

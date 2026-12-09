@@ -221,7 +221,7 @@ fun SettingsModal(vm: LauncherViewModel) {
             0 to 7 -> vm.updateConfig { it.copy(autoNightDim = !it.autoNightDim) }
             0 to 8 -> {
                 vm.updateConfig { it.copy(lightweightMode = !it.lightweightMode) }
-                vm.iconCache.clear()
+                vm.reloadVisibleIcons()
                 vm.invalidateWallpaper()
                 vm.ensureWallpaper()
                 vm.showToast(if (vm.config.lightweightMode) "Lightweight Mode ON (low CPU/VRAM)" else "Full 4K Quality Mode ON")
@@ -726,11 +726,12 @@ fun OverlayModal(vm: LauncherViewModel) {
             "Show Free RAM (MB)" to vm.config.overlayShowRam,
         )
         rows.forEachIndexed { idx, (label, isOn) ->
-            val focused = vm.modalFocus == idx
+            val focused = !vm.modalCloseFocused && vm.modalFocus == idx
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .scrollFocusedIntoView(focused, "overlay_$idx")
                     .padding(vertical = 3.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (focused) accent.copy(alpha = 46f / 255f) else Color(255, 255, 255, 10))
@@ -905,12 +906,13 @@ fun WeatherCityModal(vm: LauncherViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         presets.forEachIndexed { idx, (city, lat, lon) ->
-            val focused = vm.modalFocus == idx
+            val focused = !vm.modalCloseFocused && vm.modalFocus == idx
             val active = vm.config.weatherCity == city
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .scrollFocusedIntoView(focused, "city_$idx")
                     .padding(vertical = 2.5.dp)
                     .height(38.dp)
                     .clip(RoundedCornerShape(10.dp))

@@ -561,12 +561,13 @@ fun ThemeModal(vm: LauncherViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     chunk.forEachIndexed { cI, (label, valTxt, isOn) ->
                         val idx = rowI * cols + cI
-                        val focused = vm.modalFocus == idx
+                        val focused = !vm.modalCloseFocused && vm.modalFocus == idx
                         val tc = themeIconColor(idx, accent)
                         val shape = RoundedCornerShape(14.dp)
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .scrollFocusedIntoView(focused, "theme_grid_$idx")
                                 .height(86.dp)
                                 .clip(shape)
                                 .background(if (focused) accent.copy(alpha = 50f / 255f) else Color(255, 255, 255, 11))
@@ -635,12 +636,13 @@ fun ThemeModal(vm: LauncherViewModel) {
                         Text("GLASS, BLUR & MOTION", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = accent)
                     }
                 }
-                val focused = vm.modalFocus == idx
+                val focused = !vm.modalCloseFocused && vm.modalFocus == idx
                 val tc = themeIconColor(idx, accent)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .scrollFocusedIntoView(focused, "theme_list_$idx")
                         .padding(vertical = 2.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (focused) accent.copy(alpha = 38f / 255f) else Color(255, 255, 255, 9))
@@ -727,12 +729,13 @@ fun SearchModal(vm: LauncherViewModel) {
         Spacer(Modifier.height(10.dp))
         matches.forEachIndexed { idx, app ->
             LaunchedEffect(app.packageName) { vm.requestAppIcon(app.packageName) }
-            val focused = vm.modalFocus == idx
+            val focused = !vm.modalCloseFocused && vm.modalFocus == idx
             val bmp = vm.iconCache[app.packageName]
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .scrollFocusedIntoView(focused, app.packageName)
                     .padding(vertical = 2.dp)
                     .height(38.dp)
                     .clip(RoundedCornerShape(10.dp))
@@ -835,7 +838,7 @@ fun AppContextModal(vm: LauncherViewModel, pkg: String) {
         Text(pkg, fontSize = 11.5.sp, color = Color(175, 192, 218))
         Spacer(Modifier.height(8.dp))
         actions.forEachIndexed { idx, (id, label) ->
-            val focused = vm.modalFocus == idx
+            val focused = !vm.modalCloseFocused && vm.modalFocus == idx
             val isUninst = id == "uninstall"
             val isForce = id == "force_stop"
             val fill = when {
@@ -858,6 +861,7 @@ fun AppContextModal(vm: LauncherViewModel, pkg: String) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .scrollFocusedIntoView(focused, id)
                     .padding(vertical = 2.5.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(fill)
@@ -966,12 +970,13 @@ fun FoldersModal(vm: LauncherViewModel) {
         ModalShell(vm, "Folder · ${openFolder.name}  (OK launch · BACK close)", 560.dp, 380.dp) {
             fApps.forEachIndexed { idx, app ->
                 LaunchedEffect(app.packageName) { vm.requestAppIcon(app.packageName) }
-                val focused = vm.modalFocus == idx
+                val focused = !vm.modalCloseFocused && vm.modalFocus == idx
                 val bmp = vm.iconCache[app.packageName]
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .scrollFocusedIntoView(focused, "fapp_${app.packageName}")
                         .padding(vertical = 3.dp)
                         .height(44.dp)
                         .clip(RoundedCornerShape(10.dp))
@@ -1026,11 +1031,12 @@ fun FoldersModal(vm: LauncherViewModel) {
                 }
             } else {
                 folders.forEachIndexed { idx, f ->
-                    val focused = vm.modalFocus == idx
+                    val focused = !vm.modalCloseFocused && vm.modalFocus == idx
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .scrollFocusedIntoView(focused, "folder_${f.name}_$idx")
                             .padding(vertical = 3.dp)
                             .height(46.dp)
                             .clip(RoundedCornerShape(12.dp))
@@ -1084,11 +1090,12 @@ fun PowerMenuModal(vm: LauncherViewModel) {
 
     ModalShell(vm, "Power & Devices  ·  Bluetooth · Display · Ambient · Sleep", 560.dp, 320.dp) {
         rows.forEachIndexed { idx, (title, sub, ic) ->
-            val focused = vm.modalFocus == idx
+            val focused = !vm.modalCloseFocused && vm.modalFocus == idx
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .scrollFocusedIntoView(focused, "power_$idx")
                     .padding(vertical = 3.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (focused) accent.copy(alpha = 52f / 255f) else Color(255, 255, 255, 11))
@@ -1273,11 +1280,12 @@ fun StartupOptionsModal(vm: LauncherViewModel) {
             val sub = row[1] as String
             val valTxt = row[2] as String
             val ic = row[3] as Int
-            val focused = vm.modalFocus == idx
+            val focused = !vm.modalCloseFocused && vm.modalFocus == idx
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .scrollFocusedIntoView(focused, "startup_$idx")
                     .padding(vertical = 3.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (focused) accent.copy(alpha = 48f / 255f) else Color(255, 255, 255, 10))

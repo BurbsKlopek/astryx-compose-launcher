@@ -1,5 +1,6 @@
 package com.astryxtv.composelauncher.state
 
+import android.content.ComponentCallbacks2
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -571,12 +572,53 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         return true
     }
 
+    private fun targetIconPx(): Int = if (config.lightweightMode) 112 else 144
+
+    private fun putIconCached(pkg: String, bmp: ImageBitmap) {
+        if (iconCache.size >= 48 && pkg !in iconCache) {
+            val keep = HashSet<String>(24)
+            for (app in visibleApps.take(12)) keep.add(app.packageName)
+            for (app in favoriteApps.take(12)) keep.add(app.packageName)
+            val victim = iconCache.keys.firstOrNull { it !in keep }
+            if (victim != null) iconCache.remove(victim)
+        }
+        iconCache[pkg] = bmp
+    }
+
     fun reloadVisibleIcons() {
         iconCacheGen++
         iconCache.clear()
         iconLoading.clear()
-        for (app in visibleApps) {
+        for (app in visibleApps.take(16)) {
             requestAppIcon(app.packageName)
+        }
+        for (app in favoriteApps.take(12)) {
+            requestAppIcon(app.packageName)
+        }
+    }
+
+    fun onTrimMemory(level: Int) {
+        // Release full-screen wallpaper texture whenever the launcher leaves foreground
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            wallpaperGen++
+            wallpaperBitmap = null
+            wallpaperLoadedKey = null
+            wallpaperLoadingKey = null
+            pendingWallpaperReload = false
+        }
+        @Suppress("DEPRECATION")
+        val severe = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        if (severe) {
+            iconCacheGen++
+            iconCache.clear()
+            iconLoading.clear()
+        } else if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            // Keep only the immediately visible first row so returning Home is instant
+            val keep = visibleApps.take(10).mapTo(HashSet(16)) { it.packageName }
+            val evict = iconCache.keys.filter { it !in keep }
+            evict.forEach { iconCache.remove(it) }
         }
     }
 
@@ -730,20 +772,20 @@ class LauncherViewModel(val bridge: PlatformBridge) {
     fun requestAppIcon(pkg: String) {
         if (pkg in iconCache || pkg in iconLoading) return
         iconLoading.add(pkg)
-        val iconPx = if (config.lightweightMode) 144 else 192
+        val iconPx = targetIconPx()
         val gen = iconCacheGen
         runIo {
             val bmp = bridge.getAppIconBitmap(pkg, iconPx)
             mainHandler.post {
                 iconLoading.remove(pkg)
-                if (bmp != null && gen == iconCacheGen) iconCache[pkg] = bmp
+                if (bmp != null && gen == iconCacheGen) putIconCached(pkg, bmp)
             }
         }
     }
 
     fun refreshApps() {
         if (!loadingApps.compareAndSet(false, true)) return
-        val iconPx = if (config.lightweightMode) 144 else 192
+        val iconPx = targetIconPx()
         val gen = iconCacheGen
         runIo {
             try {
@@ -766,15 +808,18 @@ class LauncherViewModel(val bridge: PlatformBridge) {
                     } else {
                         rebuildAppLists()
                     }
-                    val missing = visibleApps.map { it.packageName }
-                        .filter { it !in iconCache && iconLoading.add(it) }
+                    // Preload only the immediately visible initial slice; remaining icons load lazily on scroll
+                    val preloadPkgs = LinkedHashSet<String>(24)
+                    for (app in visibleApps.take(16)) preloadPkgs.add(app.packageName)
+                    for (app in favoriteApps.take(12)) preloadPkgs.add(app.packageName)
+                    val missing = preloadPkgs.filter { it !in iconCache && iconLoading.add(it) }
                     if (missing.isNotEmpty()) {
                         runIo {
                             for (pkg in missing) {
                                 val bmp = bridge.getAppIconBitmap(pkg, iconPx)
                                 mainHandler.post {
                                     iconLoading.remove(pkg)
-                                    if (bmp != null && gen == iconCacheGen) iconCache[pkg] = bmp
+                                    if (bmp != null && gen == iconCacheGen) putIconCached(pkg, bmp)
                                 }
                             }
                         }
@@ -854,6 +899,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
     }
 
     fun ensureWallpaper() {
+        if (isPaused && pendingCustomWallpaper == null) return
         val scene = if (pendingCustomWallpaper != null) WeatherScene.CustomLocal else activeScene()
         if (scene.isProceduralShader()) {
             wallpaperBitmap = null

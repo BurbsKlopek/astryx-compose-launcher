@@ -68,11 +68,19 @@ class MainActivity : ComponentActivity() {
         enterFullscreen()
         viewModel.refreshApps()
         viewModel.refreshStatus()
+        viewModel.ensureWallpaper()
     }
 
     override fun onPause() {
         viewModel.isPaused = true
         super.onPause()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::viewModel.isInitialized) {
+            viewModel.onTrimMemory(level)
+        }
     }
 
     override fun onDestroy() {

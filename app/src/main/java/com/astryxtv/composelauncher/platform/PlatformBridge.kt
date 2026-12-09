@@ -501,7 +501,7 @@ class PlatformBridge(context: Context) {
         }
     }
 
-    fun getAppIconBitmap(pkg: String, targetSize: Int = 192): ImageBitmap? {
+    fun getAppIconBitmap(pkg: String, targetSize: Int = 144): ImageBitmap? {
         var raw: Bitmap? = null
         var tmp: Bitmap? = null
         return try {
@@ -575,7 +575,19 @@ class PlatformBridge(context: Context) {
                 xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
             }
             cCanvas.drawBitmap(raw, Rect(0, 0, size, size), RectF(0f, 0f, size.toFloat(), size.toFloat()), xferPaint)
-            circ.asImageBitmap()
+            // Promote finalized immutable icon to GPU-only HARDWARE bitmap (zero CPU heap duplicate)
+            val hw = try {
+                circ.copy(Bitmap.Config.HARDWARE, false)
+            } catch (_: Throwable) {
+                null
+            }
+            val finalBmp = if (hw != null) {
+                circ.recycle()
+                hw
+            } else {
+                circ
+            }
+            finalBmp.asImageBitmap()
         } catch (_: Throwable) {
             null
         } finally {

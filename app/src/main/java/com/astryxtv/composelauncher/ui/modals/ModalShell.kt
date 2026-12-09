@@ -4,6 +4,8 @@ import android.view.KeyEvent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +24,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +62,16 @@ fun isSelectKey(keyCode: Int): Boolean =
         keyCode == KeyEvent.KEYCODE_ENTER ||
         keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
         keyCode == KeyEvent.KEYCODE_SPACE
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.scrollFocusedIntoView(focused: Boolean, key: Any? = Unit): Modifier {
+    val requester = remember(key) { BringIntoViewRequester() }
+    LaunchedEffect(focused) {
+        if (focused) requester.bringIntoView()
+    }
+    return this.bringIntoViewRequester(requester)
+}
 
 @Composable
 fun ModalDpadHandler(
@@ -181,8 +194,18 @@ fun ModalShell(
             HorizontalDivider(color = Color(255, 255, 255, 28))
             Spacer(Modifier.height(10.dp))
 
+            val scrollState = remember(vm.modal) { ScrollState(0) }
+            LaunchedEffect(vm.modalCloseFocused) {
+                if (scrollable && vm.modalCloseFocused) {
+                    scrollState.animateScrollTo(0)
+                }
+            }
             Column(
-                modifier = if (scrollable) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
+                modifier = if (scrollable) {
+                    Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scrollState)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
                 content = body,
             )
         }

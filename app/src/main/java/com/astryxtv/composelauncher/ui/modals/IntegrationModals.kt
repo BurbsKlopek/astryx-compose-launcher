@@ -137,11 +137,12 @@ fun CastHubModal(vm: LauncherViewModel) {
                 )
 
                 rows.forEachIndexed { idx, row ->
-                    val focused = vm.modalFocus == idx
+                    val focused = !vm.modalCloseFocused && vm.modalFocus == idx
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .scrollFocusedIntoView(focused, "cast_$idx")
                             .padding(vertical = 2.5.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(if (focused) accent.copy(alpha = 48f / 255f) else Color(255, 255, 255, 10))
