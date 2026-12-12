@@ -1,5 +1,6 @@
 package com.astryxtv.composelauncher
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.KeyEvent
@@ -63,12 +64,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Returning from a video/app must reset the idle timer and exit screensaver
+        // BEFORE unpausing housekeeping so stale idle time never triggers screensaver.
+        viewModel.notifyUserActivity()
         viewModel.isPaused = false
         bridge.attachActivity(this)
         enterFullscreen()
         viewModel.refreshApps()
         viewModel.refreshStatus()
         viewModel.ensureWallpaper()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
+            viewModel.onHomePressed()
+        } else {
+            viewModel.notifyUserActivity()
+        }
     }
 
     override fun onPause() {

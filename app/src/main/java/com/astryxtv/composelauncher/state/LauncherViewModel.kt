@@ -438,6 +438,16 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         }
     }
 
+    fun onHomePressed() {
+        modalStack.clear()
+        modal = ActiveModal.None
+        modalCloseFocused = false
+        textFieldFocused = false
+        activeFolderIdx = null
+        activeModalKeyHandler = null
+        notifyUserActivity()
+    }
+
     fun showToast(msg: String) {
         toastMessage = msg
         toastAtMs = SystemClock.elapsedRealtime()
