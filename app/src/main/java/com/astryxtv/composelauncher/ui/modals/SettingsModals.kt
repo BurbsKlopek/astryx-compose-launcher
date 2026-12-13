@@ -553,11 +553,155 @@ fun SettingsModal(vm: LauncherViewModel) {
                     ) {
                         val isScreensaverPrev = tab == 0 && (vm.modalFocus == 2 || vm.modalFocus == 3)
                         if (isScreensaverPrev) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("SCREENSAVER PREVIEW · ${vm.config.screensaverStyle.label}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = accent)
-                                Spacer(Modifier.height(10.dp))
-                                Text(vm.cachedTimeStr, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                Text(vm.cachedDateShort, fontSize = 12.sp, color = Color(200, 214, 236))
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                Text(
+                                    "SCREENSAVER · ${vm.config.screensaverStyle.label.uppercase()}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent,
+                                    letterSpacing = 0.8.sp,
+                                )
+                                when (vm.config.screensaverStyle) {
+                                    ScreensaverStyle.Astrolabe -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(92.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(12, 18, 34, 210))
+                                                .border(1.8.dp, accent, CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text(vm.cachedTimeStr.take(5), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                                Text("DIAL · 60T", fontSize = 8.sp, color = accent)
+                                            }
+                                        }
+                                    }
+                                    ScreensaverStyle.FlipClock -> {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            val parts = vm.cachedTimeStr.split(":")
+                                            val hTxt = parts.getOrNull(0)?.take(2) ?: "21"
+                                            val mTxt = parts.getOrNull(1)?.take(2) ?: "42"
+                                            for (p in listOf(hTxt, mTxt)) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(54.dp, 62.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Color(20, 28, 46, 225))
+                                                        .border(1.2.dp, Color(255, 255, 255, 70), RoundedCornerShape(10.dp)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(p, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                                    Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(Color(0, 0, 0, 170)))
+                                                }
+                                            }
+                                        }
+                                    }
+                                    ScreensaverStyle.Orrery -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(136.dp, 86.dp)
+                                                .clip(RoundedCornerShape(44.dp))
+                                                .border(1.2.dp, accent2.copy(alpha = 0.55f), RoundedCornerShape(44.dp)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(64.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(14, 20, 38, 220))
+                                                    .border(1.5.dp, accent, CircleShape),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(vm.cachedTimeStr.take(5), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            }
+                                        }
+                                    }
+                                    ScreensaverStyle.TelemetryHud -> {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(74.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(8, 13, 26, 215))
+                                                .border(1.2.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(vm.weather?.let { vm.fmtTemp(it.tempC) } ?: "12°C", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accent)
+                                            Text(vm.cachedTimeStr, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            Text("HUD", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = accent2)
+                                        }
+                                    }
+                                    ScreensaverStyle.GlassBento -> {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.width(164.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1.4f)
+                                                        .height(38.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(Color(18, 26, 46, 215))
+                                                        .border(1.dp, Color(255, 255, 255, 65), RoundedCornerShape(8.dp)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(vm.cachedTimeStr.take(5), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(38.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(Color(18, 26, 46, 215))
+                                                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(8.dp)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(vm.weather?.let { vm.fmtTemp(it.tempC) } ?: "12°", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent)
+                                                }
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(26.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(Color(14, 20, 38, 205))
+                                                        .border(1.dp, Color(255, 255, 255, 40), RoundedCornerShape(8.dp)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text("CAL", fontSize = 9.sp, color = Color(200, 216, 240))
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1.2f)
+                                                        .height(26.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(Color(14, 20, 38, 205))
+                                                        .border(1.dp, accent2.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text("DAY ARC", fontSize = 9.sp, color = accent2)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    ScreensaverStyle.entries.forEach { st ->
+                                        val active = st == vm.config.screensaverStyle
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (active) 16.dp else 6.dp, 6.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(if (active) accent else Color(255, 255, 255, 55)),
+                                        )
+                                    }
+                                }
                             }
                         } else {
                             Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {

@@ -109,6 +109,22 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         private set
     var currentMinute by mutableIntStateOf(0)
         private set
+    var currentSecond by mutableIntStateOf(0)
+        private set
+    var currentYear by mutableIntStateOf(2026)
+        private set
+    var currentMonth by mutableIntStateOf(1)
+        private set
+    var currentDayOfMonth by mutableIntStateOf(1)
+        private set
+    var currentMonthDays by mutableIntStateOf(31)
+        private set
+    var currentMonthFirstDow by mutableIntStateOf(0)
+        private set
+    var currentMonthName by mutableStateOf("December")
+        private set
+    var currentDayFull by mutableStateOf("Sunday, 13 December")
+        private set
 
     var status by mutableStateOf(TvSystemStatus())
         private set
@@ -704,8 +720,16 @@ class LauncherViewModel(val bridge: PlatformBridge) {
             val zdt = ZonedDateTime.now()
             currentHour = zdt.hour
             currentMinute = zdt.minute
+            currentSecond = zdt.second
+            currentYear = zdt.year
+            currentMonth = zdt.monthValue
+            currentDayOfMonth = zdt.dayOfMonth
+            currentMonthDays = zdt.toLocalDate().lengthOfMonth()
+            currentMonthFirstDow = zdt.toLocalDate().withDayOfMonth(1).dayOfWeek.value - 1
+            currentMonthName = zdt.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.UK)
+            currentDayFull = zdt.format(dateFmtFull)
             cachedTimeStr = zdt.format(if (config.clock24h) timeFmt24 else timeFmt12)
-            cachedDateStr = "${zdt.format(dateFmtFull)}  •  ${config.weatherCity}"
+            cachedDateStr = "${currentDayFull}  •  ${config.weatherCity}"
             cachedDateShort = zdt.format(dateFmtShort)
         }
     }
@@ -1333,7 +1357,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
                     }
                 }
                 is WebCmd.SetScreensaverStyle -> {
-                    val style = ScreensaverStyle.entries.find { it.name == cmd.style } ?: ScreensaverStyle.Classic
+                    val style = ScreensaverStyle.fromNameOrLegacy(cmd.style)
                     updateConfig { it.copy(screensaverStyle = style) }
                     showToast("Screensaver Style: ${style.label}")
                 }

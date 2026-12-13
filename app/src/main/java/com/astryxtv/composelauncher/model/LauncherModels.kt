@@ -1,8 +1,14 @@
 package com.astryxtv.composelauncher.model
 
 import androidx.compose.ui.graphics.Color
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 const val PREF_CONFIG_KEY = "astryx_rust_config_v1"
 const val DONATE_URL = "https://buymeacoffee.com/burbsklopek"
@@ -117,20 +123,44 @@ enum class FocusAnimStyle(val label: String) {
     Minimal("Minimal"),
 }
 
-@Serializable
+object ScreensaverStyleSerializer : KSerializer<ScreensaverStyle> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ScreensaverStyle", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: ScreensaverStyle) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(decoder: Decoder): ScreensaverStyle {
+        return ScreensaverStyle.fromNameOrLegacy(decoder.decodeString())
+    }
+}
+
+@Serializable(with = ScreensaverStyleSerializer::class)
 enum class ScreensaverStyle(val label: String) {
-    Classic("Classic Bold"),
-    GlassCard("Frosted Glass"),
-    MinimalClock("Minimal Time"),
-    EditorialSplit("Editorial Split"),
-    NeonRing("Neon Dial");
+    Astrolabe("Astrolabe Chronometer"),
+    FlipClock("Split-Flap Flip Clock"),
+    Orrery("Celestial Orrery"),
+    TelemetryHud("Telemetry HUD"),
+    GlassBento("Liquid Glass Bento");
 
     fun next(): ScreensaverStyle = when (this) {
-        Classic -> GlassCard
-        GlassCard -> MinimalClock
-        MinimalClock -> EditorialSplit
-        EditorialSplit -> NeonRing
-        NeonRing -> Classic
+        Astrolabe -> FlipClock
+        FlipClock -> Orrery
+        Orrery -> TelemetryHud
+        TelemetryHud -> GlassBento
+        GlassBento -> Astrolabe
+    }
+
+    companion object {
+        fun fromNameOrLegacy(raw: String): ScreensaverStyle = when (raw.trim()) {
+            "Astrolabe", "Classic" -> Astrolabe
+            "FlipClock", "GlassCard" -> FlipClock
+            "Orrery", "MinimalClock" -> Orrery
+            "TelemetryHud", "EditorialSplit" -> TelemetryHud
+            "GlassBento", "NeonRing" -> GlassBento
+            else -> Astrolabe
+        }
     }
 }
 
@@ -189,7 +219,7 @@ data class LauncherConfig(
     @SerialName("weather_lat") val weatherLat: Double = 51.5074,
     @SerialName("weather_lon") val weatherLon: Double = -0.1278,
     @SerialName("ambient_timeout_secs") val ambientTimeoutSecs: Int = 180,
-    @SerialName("screensaver_style") val screensaverStyle: ScreensaverStyle = ScreensaverStyle.Classic,
+    @SerialName("screensaver_style") val screensaverStyle: ScreensaverStyle = ScreensaverStyle.Astrolabe,
     @SerialName("auto_clear_ram_on_home") val autoClearRamOnHome: Boolean = false,
     @SerialName("show_now_playing") val showNowPlaying: Boolean = true,
     @SerialName("web_companion_enabled") val webCompanionEnabled: Boolean = true,
