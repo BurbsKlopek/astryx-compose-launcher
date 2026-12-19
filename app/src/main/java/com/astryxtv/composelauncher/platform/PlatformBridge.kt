@@ -430,8 +430,8 @@ class PlatformBridge(context: Context) {
 
     fun getInstalledApps(): List<TvAppInfo> {
         val pm = appContext.packageManager
-        val versionMap = try {
-            pm.getInstalledPackages(0).associate { it.packageName to (it.versionName ?: "") }
+        val pkgInfoMap = try {
+            pm.getInstalledPackages(0).associate { it.packageName to ((it.versionName ?: "") to it.lastUpdateTime) }
         } catch (_: Throwable) {
             emptyMap()
         }
@@ -453,7 +453,7 @@ class PlatformBridge(context: Context) {
                 }
                 val flags = ai.applicationInfo?.flags ?: 0
                 val isSystem = (flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                val versionName = versionMap[pkg] ?: ""
+                val (versionName, lastUpdateTime) = pkgInfoMap[pkg] ?: ("" to 0L)
                 seen[pkg] = TvAppInfo(
                     packageName = pkg,
                     label = label,
@@ -461,6 +461,7 @@ class PlatformBridge(context: Context) {
                     isLeanback = isLeanback,
                     isSystemApp = isSystem,
                     versionName = versionName,
+                    lastUpdateTime = lastUpdateTime,
                 )
             }
         }
@@ -471,7 +472,7 @@ class PlatformBridge(context: Context) {
 
     private fun loadHighestResAppDrawable(pkg: String, targetSize: Int): Drawable? {
         val pm = appContext.packageManager
-        val reqDensity = if (targetSize <= 192) DisplayMetrics.DENSITY_XHIGH else DisplayMetrics.DENSITY_XXHIGH
+        val reqDensity = if (targetSize <= 192) DisplayMetrics.DENSITY_XXHIGH else DisplayMetrics.DENSITY_XXXHIGH
         try {
             val la = appContext.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? android.content.pm.LauncherApps
             val actInfo = la?.getActivityList(pkg, android.os.Process.myUserHandle())?.firstOrNull()

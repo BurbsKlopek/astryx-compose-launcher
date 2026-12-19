@@ -89,6 +89,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         private set
     val iconCache = mutableStateMapOf<String, ImageBitmap>()
     private val iconLoading = HashSet<String>()
+    private val appUpdateTimes = HashMap<String, Long>()
     private var iconCacheGen = 0L
 
     // Clock & environment
@@ -296,7 +297,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         }
 
         bridge.onPackagesChanged = {
-            mainHandler.post { refreshApps() }
+            mainHandler.post { refreshApps(forceReloadIcons = true) }
         }
         bridge.onStatusChanged = {
             mainHandler.post { refreshStatus() }
@@ -817,18 +818,39 @@ class LauncherViewModel(val bridge: PlatformBridge) {
         }
     }
 
-    fun refreshApps() {
-        if (!loadingApps.compareAndSet(false, true)) return
+    fun refreshApps(forceReloadIcons: Boolean = false) {
+        if (forceReloadIcons) {
+            iconCacheGen++
+            iconCache.clear()
+            iconLoading.clear()
+            appUpdateTimes.clear()
+        }
+        if (!loadingApps.compareAndSet(false, true)) {
+            if (forceReloadIcons) reloadVisibleIcons()
+            return
+        }
         val iconPx = targetIconPx()
-        val gen = iconCacheGen
         runIo {
             try {
                 val apps = bridge.getInstalledApps()
                 val installedSet = apps.mapTo(HashSet()) { it.packageName }
                 mainHandler.post {
+                    val newUpdateTimes = HashMap<String, Long>(apps.size)
+                    for (app in apps) {
+                        newUpdateTimes[app.packageName] = app.lastUpdateTime
+                        val prev = appUpdateTimes[app.packageName]
+                        if (prev != null && prev != app.lastUpdateTime) {
+                            iconCache.remove(app.packageName)
+                            iconLoading.remove(app.packageName)
+                        }
+                    }
                     allApps = apps
                     val staleKeys = iconCache.keys.filter { it !in installedSet }
                     staleKeys.forEach { iconCache.remove(it) }
+                    val staleLoading = iconLoading.filter { it !in installedSet }
+                    staleLoading.forEach { iconLoading.remove(it) }
+                    appUpdateTimes.clear()
+                    appUpdateTimes.putAll(newUpdateTimes)
                     if (apps.isNotEmpty() &&
                         config.startupAppPkg.isNotEmpty() &&
                         apps.none { it.packageName == config.startupAppPkg }
@@ -843,6 +865,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
                         rebuildAppLists()
                     }
                     // Preload only the immediately visible initial slice; remaining icons load lazily on scroll
+                    val loadGen = iconCacheGen
                     val preloadPkgs = LinkedHashSet<String>(24)
                     for (app in visibleApps.take(16)) preloadPkgs.add(app.packageName)
                     for (app in favoriteApps.take(12)) preloadPkgs.add(app.packageName)
@@ -853,7 +876,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
                                 val bmp = bridge.getAppIconBitmap(pkg, iconPx)
                                 mainHandler.post {
                                     iconLoading.remove(pkg)
-                                    if (bmp != null && gen == iconCacheGen) putIconCached(pkg, bmp)
+                                    if (bmp != null && loadGen == iconCacheGen) putIconCached(pkg, bmp)
                                 }
                             }
                         }
@@ -1003,7 +1026,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
     }
 
     fun forceRefreshAll() {
-        refreshApps()
+        refreshApps(forceReloadIcons = true)
         refreshStatus()
         refreshWeather()
         val sc = activeScene()

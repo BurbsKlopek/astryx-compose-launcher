@@ -365,6 +365,7 @@ data class TvAppInfo(
     val isLeanback: Boolean = true,
     val isSystemApp: Boolean = false,
     val versionName: String = "",
+    val lastUpdateTime: Long = 0L,
 )
 
 @Serializable
