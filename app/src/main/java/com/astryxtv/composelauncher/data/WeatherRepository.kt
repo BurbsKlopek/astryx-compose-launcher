@@ -141,7 +141,7 @@ object WeatherRepository {
                 connectTimeout = 5000
                 readTimeout = 10000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Astryx-Compose-Launcher/1.3.0")
+                setRequestProperty("User-Agent", "Manticore-Compose-Launcher/1.3.0")
             }
             if (!conn.url.protocol.equals("https", ignoreCase = true)) return null
             if (conn.responseCode !in 200..299) return null

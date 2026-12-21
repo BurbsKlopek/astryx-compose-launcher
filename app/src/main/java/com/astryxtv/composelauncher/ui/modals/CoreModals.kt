@@ -91,7 +91,7 @@ fun WelcomeModal(vm: LauncherViewModel) {
             else -> {
                 vm.updateConfig { it.copy(onboardingDone = true) }
                 vm.closeModalStep()
-                vm.showToast("Welcome to Astryx Compose Launcher!")
+                vm.showToast("Welcome to Manticore Compose Launcher!")
             }
         }
     }
@@ -128,7 +128,7 @@ fun WelcomeModal(vm: LauncherViewModel) {
         }
     }
 
-    ModalShell(vm, "Welcome to Astryx Launcher", 820.dp, 475.dp) {
+    ModalShell(vm, "Welcome to Manticore Launcher", 820.dp, 475.dp) {
         // Hero Emblem & Tagline
         Row(verticalAlignment = Alignment.CenterVertically) {
             Canvas(modifier = Modifier.size(46.dp)) {
@@ -285,7 +285,7 @@ fun WelcomeModal(vm: LauncherViewModel) {
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             ModalActionButton(
-                label = "Start Astryx Launcher ›",
+                label = "Start Manticore Launcher ›",
                 selected = true,
                 focused = vm.modalFocus >= 4,
                 accent = accent,
@@ -545,7 +545,7 @@ fun ThemeModal(vm: LauncherViewModel) {
     ModalShell(vm, title, 820.dp, 440.dp) {
         val accentName = ACCENT_PRESETS[vm.config.accentIdx % ACCENT_PRESETS.size].name
         val rows = listOf(
-            Triple("Astryx Theme", vm.config.astryxTheme.label, true),
+            Triple("Manticore Theme", vm.config.astryxTheme.label, true),
             Triple("Live Wallpaper", vm.config.weatherScene.label, true),
             Triple("Accent Color", accentName, true),
             Triple("60fps Focus Anim", vm.config.focusAnim.label, true),
@@ -1126,7 +1126,7 @@ fun SettingsQuickMenuModal(vm: LauncherViewModel) {
     val accent = vm.config.accent()
     val rows = listOf(
         Triple("Open Android TV Settings", "Open your TV's native system settings", 999),
-        Triple("Astryx Launcher Settings", "Layout, themes, weather, apps & updates", 0),
+        Triple("Manticore Launcher Settings", "Layout, themes, weather, apps & updates", 0),
         Triple("Cancel", "Return to Home screen", 100),
     )
 
@@ -1257,7 +1257,7 @@ fun StartupOptionsModal(vm: LauncherViewModel) {
 
     ModalShell(vm, "Startup Options  ·  Action when TV turns on", 640.dp, 365.dp) {
         Text(
-            "Choose what Astryx opens automatically when your TV boots up. Press BACK during the startup countdown to stay on Home.",
+            "Choose what Manticore opens automatically when your TV boots up. Press BACK during the startup countdown to stay on Home.",
             fontSize = 12.sp,
             color = Color(185, 202, 226),
         )

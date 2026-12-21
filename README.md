@@ -1,4 +1,4 @@
-# Astryx Compose Launcher
+# Manticore Compose Launcher
 
 A native **Kotlin + Jetpack Compose** 4K Android TV launcher with liquid-glass styling, live OpenGL ES shader & satellite wallpapers, weather particle FX, AirPlay audio / Web Cast receiver, and a Wi-Fi Phone Companion.
 
@@ -24,6 +24,6 @@ A native **Kotlin + Jetpack Compose** 4K Android TV launcher with liquid-glass s
 The signed release R8 APK is generated at `app/build/outputs/apk/release/app-release.apk`.
 
 ## Support
-If you enjoy Astryx Compose Launcher and want to support ongoing updates and new features:
+If you enjoy Manticore Compose Launcher and want to support ongoing updates and new features:
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-burbsklopek-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=000000)](https://buymeacoffee.com/burbsklopek)

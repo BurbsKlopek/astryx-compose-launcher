@@ -12,14 +12,14 @@ import kotlinx.serialization.encoding.Encoder
 
 const val PREF_CONFIG_KEY = "astryx_rust_config_v1"
 const val DONATE_URL = "https://buymeacoffee.com/burbsklopek"
-const val GITHUB_REPO = "BurbsKlopek/astryx-compose-launcher"
+const val GITHUB_REPO = "BurbsKlopek/manticore-compose-launcher"
 
 @Serializable
 enum class AstryxThemeId(val label: String, val surfaceTint: Triple<Int, Int, Int>) {
-    Gothic("Astryx Gothic", Triple(14, 16, 28)),
-    Neutral("Astryx Neutral", Triple(18, 20, 26)),
-    Y2k("Astryx Y2K", Triple(14, 22, 38)),
-    Matcha("Astryx Matcha", Triple(14, 24, 20)),
+    Gothic("Manticore Gothic", Triple(14, 16, 28)),
+    Neutral("Manticore Neutral", Triple(18, 20, 26)),
+    Y2k("Manticore Y2K", Triple(14, 22, 38)),
+    Matcha("Manticore Matcha", Triple(14, 24, 20)),
 }
 
 @Serializable
@@ -82,7 +82,7 @@ val WEATHER_CITY_PRESETS: List<Triple<String, Double, Double>> = listOf(
 )
 
 val AIRPLAY_NAME_PRESETS: List<String> = listOf(
-    "Astryx TV",
+    "Manticore TV",
     "Living Room TV",
     "Google Streamer",
     "Cinema Room",
@@ -247,7 +247,7 @@ data class LauncherConfig(
     @SerialName("cast_enabled") val castEnabled: Boolean = true,
     @SerialName("airplay_enabled") val airplayEnabled: Boolean = true,
     @SerialName("airplay_video_enabled") val airplayVideoEnabled: Boolean = false,
-    @SerialName("airplay_name") val airplayName: String = "Astryx TV",
+    @SerialName("airplay_name") val airplayName: String = "Manticore TV",
 ) {
     fun accent(): Color {
         val idx = ((accentIdx % ACCENT_PRESETS.size) + ACCENT_PRESETS.size) % ACCENT_PRESETS.size
@@ -295,7 +295,7 @@ data class LauncherConfig(
         val lat = if (weatherLat.isFinite() && weatherLat in -90.0..90.0) weatherLat else 51.5074
         val lon = if (weatherLon.isFinite() && weatherLon in -180.0..180.0) weatherLon else -0.1278
         val cleanCity = sanitizeConfigText(weatherCity, 120).ifEmpty { "London · UK" }
-        val cleanAp = sanitizeConfigText(airplayName, 48).ifEmpty { "Astryx TV" }
+        val cleanAp = sanitizeConfigText(airplayName, 48).ifEmpty { "Manticore TV" }
 
         var cleanCustomWp = sanitizeConfigText(customWallpaperPath, 512)
         var cleanScene = weatherScene

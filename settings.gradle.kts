@@ -30,6 +30,6 @@ plugins {
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-rootProject.name = "AstryxComposeLauncher"
+rootProject.name = "ManticoreComposeLauncher"
 
 include(":app")

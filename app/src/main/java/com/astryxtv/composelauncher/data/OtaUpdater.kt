@@ -84,7 +84,7 @@ object OtaUpdater {
                 instanceFollowRedirects = false
                 connectTimeout = 8000
                 readTimeout = 12000
-                setRequestProperty("User-Agent", "Astryx-Compose-Launcher/$currentVersion")
+                setRequestProperty("User-Agent", "Manticore-Compose-Launcher/$currentVersion")
                 setRequestProperty("Accept", "application/vnd.github+json")
             }
             val code = conn.responseCode
@@ -126,7 +126,7 @@ object OtaUpdater {
                     } else ""
                     if (name.lowercase(Locale.US).endsWith(".apk") && isTrustedUpdateUrl(dlUrl)) {
                         val pub = gh.optString("published_at", "").split('T').firstOrNull().orEmpty()
-                        val title = gh.optString("name", "").trim().ifEmpty { "Astryx Launcher $tag" }
+                        val title = gh.optString("name", "").trim().ifEmpty { "Manticore Launcher $tag" }
                         val notes = gh.optString("body", "").trim().ifEmpty { "Performance improvements and bug fixes." }
                         chosen = ReleaseInfo(
                             version = cleanVer,
@@ -188,7 +188,7 @@ object OtaUpdater {
                     instanceFollowRedirects = false
                     connectTimeout = 12_000
                     readTimeout = 60_000
-                    setRequestProperty("User-Agent", "Astryx-Compose-Launcher-Updater/1.0")
+                    setRequestProperty("User-Agent", "Manticore-Compose-Launcher-Updater/1.0")
                 }
                 conn = c
                 val code = c.responseCode

@@ -275,7 +275,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
             mainHandler.post {
                 if (status == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
                     updaterState = UpdaterState.UpToDate(appVersion)
-                    showToast("✓ Astryx Launcher updated!")
+                    showToast("✓ Manticore Launcher updated!")
                 } else {
                     updaterState = UpdaterState.Error(msg)
                     showToast("Install error: $msg")
@@ -1132,7 +1132,7 @@ class LauncherViewModel(val bridge: PlatformBridge) {
                     }
                     res == "NEED_PERMISSION" -> {
                         updaterState = UpdaterState.NeedPermission(release, apkPath)
-                        showToast("Enable 'Install unknown apps' for Astryx, then press Install")
+                        showToast("Enable 'Install unknown apps' for Manticore, then press Install")
                     }
                     else -> {
                         val msg = res.removePrefix("ERR:")

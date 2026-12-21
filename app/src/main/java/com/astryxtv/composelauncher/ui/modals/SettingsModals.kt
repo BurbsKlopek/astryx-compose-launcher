@@ -102,12 +102,12 @@ fun SettingsModal(vm: LauncherViewModel) {
 
     val rows: List<SettingRow> = when (tab) {
         0 -> listOf(
-            SettingRow("Theme & Glass", "Customize surface tint, 4K live weather or shader wallpaper, accent hue, and frosted glass blur.", vm.config.astryxTheme.label.replace("Astryx ", ""), true, 0, 2),
+            SettingRow("Theme & Glass", "Customize surface tint, 4K live weather or shader wallpaper, accent hue, and frosted glass blur.", vm.config.astryxTheme.label.replace("Manticore ", ""), true, 0, 2),
             SettingRow("Home Layout", "Switch between Zenith Horizon floating bottom dock and Classic full-screen App Grid.", vm.config.layoutStyle.label, true, 1, 1),
             SettingRow("Screensaver Style", "Pick the centered ambient clock aesthetic shown when your TV sits idle.", vm.config.screensaverStyle.label, true, 8, 1),
             SettingRow(
                 "Ambient Clock Timer",
-                "Idle timeout before Astryx dims the home grid into the static centered screensaver.",
+                "Idle timeout before Manticore dims the home grid into the static centered screensaver.",
                 when (vm.config.ambientTimeoutSecs) {
                     0 -> "OFF"
                     60 -> "1 min"
@@ -159,19 +159,19 @@ fun SettingsModal(vm: LauncherViewModel) {
             SettingRow("App Folders", "Browse Streaming, Live TV, Games & Tools folders (hold OK on any app to assign).", "${vm.config.appFolders.size} folders", vm.config.appFolders.isNotEmpty(), 201, 2),
             SettingRow("Mobile / Sideloaded Apps", "Include standard phone/sideloaded APKs alongside native Android TV apps.", if (vm.config.showMobileApps) "ON" else "OFF", vm.config.showMobileApps, 9, 0),
             SettingRow("System Apps", "Show built-in Android system utilities alongside your installed TV apps.", if (vm.config.showSystemApps) "ON" else "OFF", vm.config.showSystemApps, 10, 0),
-            SettingRow("Auto-Clear RAM on Home", "Automatically trim idle background processes when launching Astryx Home.", if (vm.config.autoClearRamOnHome) "ON" else "OFF", vm.config.autoClearRamOnHome, 101, 0),
+            SettingRow("Auto-Clear RAM on Home", "Automatically trim idle background processes when launching Manticore Home.", if (vm.config.autoClearRamOnHome) "ON" else "OFF", vm.config.autoClearRamOnHome, 101, 0),
             SettingRow("Restore Hidden Apps", "Unhide all apps previously hidden from the Home screen (${vm.config.hiddenApps.size} hidden).", "${vm.config.hiddenApps.size} hidden", vm.config.hiddenApps.isNotEmpty(), 12, 2),
         )
         else -> listOf(
             SettingRow("Startup Options", "Auto-launch a favorite app, last used app, or HDMI input when your TV powers on.", vm.config.startupMode.label, vm.config.startupMode.ordinal > 0, 100, 2),
-            SettingRow("Default Home Launcher", "Set Astryx as your permanent Android TV Home screen when pressing Home.", if (vm.isDefaultHome) "Active" else "Set ›", vm.isDefaultHome, 11, 2),
+            SettingRow("Default Home Launcher", "Set Manticore as your permanent Android TV Home screen when pressing Home.", if (vm.isDefaultHome) "Active" else "Set ›", vm.isDefaultHome, 11, 2),
             SettingRow("Power & Devices", "Bluetooth audio, 4K HDR HDMI display, Ambient Clock & TV Sleep.", "Open ›", false, 100, 2),
             SettingRow("AirPlay & Google Cast", "Classic AirPlay Audio (:${AIRPLAY_AUDIO_PORT}), Web Cast & Chromecast status.", if (vm.config.airplayEnabled) "AirPlay ON" else "Cast Hub ›", vm.config.airplayEnabled, 16, 2),
             SettingRow("Phone Companion", "Scan QR on your phone to search cities, upload wallpapers, or edit backups (:${WEB_COMPANION_PORT}).", "QR Code ›", vm.config.webCompanionEnabled, 200, 2),
-            SettingRow("Backup & Restore", "Export or restore your full Astryx configuration JSON backup.", "JSON ›", false, 102, 2),
+            SettingRow("Backup & Restore", "Export or restore your full Manticore configuration JSON backup.", "JSON ›", false, 102, 2),
             SettingRow(
                 "App Updates",
-                "Check GitHub ($GITHUB_REPO) for newer Astryx APK releases.",
+                "Check GitHub ($GITHUB_REPO) for newer Manticore APK releases.",
                 when (val us = vm.updaterState) {
                     is UpdaterState.Available -> "Update ${us.release.tag}"
                     is UpdaterState.Downloading -> "${((us.downloaded.toFloat() / us.total.coerceAtLeast(1L).toFloat()) * 100).roundToInt()}%"
@@ -182,7 +182,7 @@ fun SettingsModal(vm: LauncherViewModel) {
                 13,
                 2,
             ),
-            SettingRow("Buy Me a Coffee", "Support open-source Astryx Launcher development via QR code.", "QR ›", false, 15, 2),
+            SettingRow("Buy Me a Coffee", "Support open-source Manticore Launcher development via QR code.", "QR ›", false, 15, 2),
         )
     }
 
@@ -400,7 +400,7 @@ fun SettingsModal(vm: LauncherViewModel) {
                     .border(1.3.dp, Color(255, 255, 255, 48), RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
-                Text("ASTRYX", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("MANTICORE", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.width(5.dp))
                 Text("/ Settings", fontSize = 12.sp, color = Color(154, 172, 200))
                 Spacer(Modifier.width(16.dp))
@@ -929,7 +929,7 @@ fun UpdaterModal(vm: LauncherViewModel) {
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("Astryx Compose Launcher", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Manticore Compose Launcher", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text("Installed v${vm.appVersion}  ·  github.com/$GITHUB_REPO", fontSize = 11.5.sp, color = Color(175, 192, 218))
             }
         }
@@ -976,7 +976,7 @@ fun UpdaterModal(vm: LauncherViewModel) {
                     Text("Ready to install ${st.release.tag}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(52, 211, 153))
                 }
                 is UpdaterState.NeedPermission -> {
-                    Text("Enable 'Install unknown apps' for Astryx, then press Install.", fontSize = 14.sp, color = Color(251, 191, 36))
+                    Text("Enable 'Install unknown apps' for Manticore, then press Install.", fontSize = 14.sp, color = Color(251, 191, 36))
                 }
                 is UpdaterState.Error -> {
                     Text("Update error: ${st.message}", fontSize = 13.5.sp, color = Color(248, 113, 113))
@@ -1145,7 +1145,7 @@ fun DonateModal(vm: LauncherViewModel) {
         }
     }
 
-    ModalShell(vm, "Buy Me a Coffee  ·  Support Astryx", 640.dp, 365.dp) {
+    ModalShell(vm, "Buy Me a Coffee  ·  Support Manticore", 640.dp, 365.dp) {
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -1169,7 +1169,7 @@ fun DonateModal(vm: LauncherViewModel) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Enjoying Astryx Launcher? Scan the QR code with your phone camera to support updates and new features via Buy Me a Coffee.",
+                    "Enjoying Manticore Launcher? Scan the QR code with your phone camera to support updates and new features via Buy Me a Coffee.",
                     fontSize = 12.5.sp,
                     color = Color(200, 214, 236),
                 )

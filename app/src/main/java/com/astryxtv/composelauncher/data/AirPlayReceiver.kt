@@ -38,7 +38,7 @@ private const val AIRPLAY_SEC_HEADERS = "X-Content-Type-Options: nosniff\r\nCach
 data class AirPlayStatus(
     val running: Boolean = false,
     val nsdOk: Boolean = false,
-    val deviceName: String = "Astryx TV",
+    val deviceName: String = "Manticore TV",
     val deviceId: String = "",
     val audioActive: Boolean = false,
     val videoActive: Boolean = false,
@@ -145,7 +145,7 @@ class AirPlayReceiver(private val bridge: PlatformBridge) {
         stop()
         lastCacheDir = cacheDir
         onStateChangedCb = onStateChanged
-        val cleanName = if (deviceName.trim().isEmpty()) "Astryx TV" else deviceName.trim()
+        val cleanName = if (deviceName.trim().isEmpty()) "Manticore TV" else deviceName.trim()
         val cleanId = if (deviceId.trim().isEmpty()) "AA:BB:CC:DD:EE:FF" else deviceId.trim()
 
         val nsdOk = bridge.startAirPlayNsd(cleanName, cleanId, AIRPLAY_AUDIO_PORT)

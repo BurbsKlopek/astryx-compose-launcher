@@ -791,8 +791,8 @@ class WebCompanionServer(private val bridge: PlatformBridge) {
                         url.isEmpty() -> respond(socket, "400 Bad Request", "text/plain", "Missing video URL")
                         !isSafeHttpUrl(url) -> respond(socket, "400 Bad Request", "text/plain", "Invalid or disallowed https:// video URL")
                         else -> {
-                            val lbl = if (title.isEmpty()) "Astryx Web Cast" else sanitizeLogStr(title, 64)
-                            if (bridge.castPlayVideo(url, lbl, "Astryx Cast", 0.0)) {
+                            val lbl = if (title.isEmpty()) "Manticore Web Cast" else sanitizeLogStr(title, 64)
+                            if (bridge.castPlayVideo(url, lbl, "Manticore Cast", 0.0)) {
                                 cmdQueue.offer(WebCmd.CastVideoUrl(url, lbl))
                                 onCommandWakeup()
                                 respond(socket, "200 OK", "text/plain", "Casting video to TV...")
@@ -829,7 +829,7 @@ class WebCompanionServer(private val bridge: PlatformBridge) {
                                 throw java.io.IOException("rename failed")
                             }
                         }.isSuccess
-                        if (writeOk && bridge.castShowPhoto(file.absolutePath, "Astryx Cast")) {
+                        if (writeOk && bridge.castShowPhoto(file.absolutePath, "Manticore Cast")) {
                             File(cacheDir).listFiles()?.forEach { old ->
                                 if (old.name.startsWith("web_cast_photo_") && old.name != file.name) old.delete()
                             }
@@ -972,7 +972,7 @@ private val INDEX_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Astryx TV Companion</title>
+<title>Manticore TV Companion</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:radial-gradient(circle at 20% 10%,#122347,#070b14 60%);color:#f1f5f9;min-height:100vh;padding:20px 16px 40px}
@@ -991,7 +991,7 @@ private val INDEX_HTML = """<!doctype html>
 <body>
 <div class="wrap">
   <div>
-    <h1>Astryx TV Companion</h1>
+    <h1>Manticore TV Companion</h1>
     <div class="sub">Local Wi-Fi Remote &amp; 4K Configurator</div>
   </div>
 
@@ -1030,7 +1030,7 @@ private val INDEX_HTML = """<!doctype html>
       <button class="sec" onclick="post('/api/cast-stop','')">⏹ Stop Cast</button>
     </div>
     <div class="row">
-      <input id="apname" placeholder="AirPlay TV Name (e.g. Astryx TV)"/>
+      <input id="apname" placeholder="AirPlay TV Name (e.g. Manticore TV)"/>
       <button class="sec" onclick="post('/api/airplay-name',document.getElementById('apname').value)">Set AirPlay Name</button>
       <button class="sec" onclick="post('/api/airplay-toggle','')">Toggle AirPlay ON/OFF</button>
     </div>

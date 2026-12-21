@@ -992,7 +992,7 @@ private fun TelemetryHudScreensaver(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = "ASTRYX TELEMETRY",
+                    text = "MANTICORE TELEMETRY",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = accent.copy(alpha = 0.85f),

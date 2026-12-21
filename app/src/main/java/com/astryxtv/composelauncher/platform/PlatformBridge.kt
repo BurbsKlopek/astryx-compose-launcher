@@ -1107,7 +1107,7 @@ class PlatformBridge(context: Context) {
                 } catch (_: Throwable) {
                 }
 
-                val cleanName = deviceName.trim().ifEmpty { "Astryx TV" }.take(48)
+                val cleanName = deviceName.trim().ifEmpty { "Manticore TV" }.take(48)
                 val cleanId = deviceId.trim().ifEmpty { getAirPlayDeviceId() }
                 val raopPrefix = cleanId.replace(":", "")
                 val audioInfo = NsdServiceInfo().apply {
